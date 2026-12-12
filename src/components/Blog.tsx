@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, BookOpen, Clock, ArrowRight, X, Sparkles, Tag, Share2, Bookmark, CheckCircle, GraduationCap } from 'lucide-react';
+import { 
+  Search, BookOpen, Clock, ArrowRight, X, Sparkles, Tag, Share2, Bookmark, 
+  CheckCircle, GraduationCap, Compass, MessageSquare, Calendar, User, ExternalLink 
+} from 'lucide-react';
 import { LogoImage } from './LogoImage';
 
 export interface BlogComment {
@@ -34,7 +37,7 @@ export const BLOG_POSTS: BlogPost[] = [
     date: 'August 2026',
     author: 'Dreampath Career Advisory',
     excerpt: 'A simple guide for students after Matric, Intermediate, FSc, O-Level or A-Level to choose the right career step-by-step.',
-    image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
     keyTakeaways: [
       'Know your interests and explore fields like Medical, Technology, Business, Law, and Sciences',
       'Check your budget, family support, and when you can realistically start earning',
@@ -52,16 +55,12 @@ export const BLOG_POSTS: BlogPost[] = [
       }
     ],
     content: [
-      'A simple guide for students after Matric, Intermediate, FSc, O-Level or A-Level',
-      'STEP 1: Know Your Interests\nBefore choosing a degree, ask yourself:\n• What subjects do I enjoy?\n• What type of work do I enjoy?\n• Do I like helping people?\n• Do I like technology and computers?\n• Do I like business and entrepreneurship?\n• Do I like science and research?\n• Do I like law, society, or communication?\n\nExplore areas such as:\n• Medical & Health (Interested in biology, healthcare and helping patients)\n• Technology & Engineering (Enjoy computers, mathematics, problem-solving and building things)\n• Business & Finance (Interested in business, money, marketing and entrepreneurship)\n• Law & Public Policy (Enjoy communication, critical thinking, justice and public service)\n• Natural Sciences (Interested in science, experiments and research)\n• Social Sciences & Humanities (Interested in people, society, psychology, history and communication)',
-      'STEP 2: Check Your Budget\nBefore choosing a degree, find out:\n• How much will it cost?\n• Can my family afford it?\n• How many years will I study?\n• When can I realistically start earning?\n• Are scholarships available?\n• Can I work, freelance, or do internships while studying?',
-      'STEP 3: Think About the Life You Want\nThink about your future daily life. Do you prefer hospitals and patient care, computer and desk work, business and offices, laboratories and research, courtrooms and law, or working with people and communities?\nAlso ask:\n• Do I want a fixed schedule or a flexible career?\n• Am I comfortable with long study and training?\n• Do I want to work in Pakistan or possibly abroad?',
-      'STEP 4: Check the Study Time\nBefore choosing a degree, find out how long you will study, when you can graduate, when you can realistically start working, and whether you will need further study or training.\n\nUse this simple roadmap:\n• Technology: Usually around 4 years for a bachelor\'s degree.\n• Allied Health: Often around 4 years, depending on the program.\n• Business: Usually around 4 years for a bachelor\'s degree.\n• MBBS: A long study and training pathway.\n• CA / ACCA: Depends on the qualification, exams, and completion.',
-      'STEP 5: Check Future Opportunities\nBefore choosing a degree, research:\n• Which universities offer it?\n• What skills will I need?\n• What jobs can I get after graduation?\n• Is there demand for this career?\n• Can I work remotely?\n• Are there opportunities in Pakistan or abroad?\n• Can I get scholarships?',
-      'YOUR CAREER CHECK\nBefore making your final choice, ask yourself:\n✓ Does this career match my interests?\n✓ Does it match my strengths and abilities?\n✓ Can I manage the cost and study time?\n✓ Do I like the kind of work this career involves?\n✓ Have I checked universities, skills, and career opportunities?',
-      'DON\'T CHOOSE ONLY BECAUSE SOMEONE TOLD YOU TO\nParents, teachers, and friends can give useful advice. But your career should also match your interests, abilities, goals, and situation.\n• Don\'t choose a degree only because it is popular.\n• Don\'t choose a degree only because your friends are choosing it.\n• Don\'t choose a career only because someone else wants you to.\nUnderstand yourself and the career before making your decision.',
-      'NEED HELP CHOOSING?\nDreamPath AI helps students explore their options through a Free Self-Assessment Test.\nThe platform can help students explore:\n✓ Career suggestions based on their answers\n✓ Degree roadmaps\n✓ Required practical skills\n✓ University information\n✓ Career opportunities',
-      'Don\'t guess your future. Explore it.\n\nDreamPath AI\ndreampathai.pk'
+      'A simple guide for students after Matric, Intermediate, FSc, O-Level or A-Level in Pakistan.',
+      'STEP 1: Know Your Interests\nBefore choosing a degree, ask yourself what subjects you enjoy and what type of daily work excites you most. Dreampath AI helps you explore key areas including Medical & Health, Technology & Engineering, Business & Finance, and Law & Public Policy.',
+      'STEP 2: Check Your Budget & Timeline\nBefore committing to a multi-year degree, evaluate tuition fees, family financial support, and when you can realistically enter the job market. Technical and computing degrees offer faster pathways to remote USD earnings.',
+      'STEP 3: Think About the Life You Want\nConsider your preferred daily work environment. Do you prefer clinical hospital care, desk-based software development, corporate management, or scientific laboratory research?',
+      'STEP 4: Understand Degree Duration\nDifferent career pathways require varying commitments. Technology and business undergraduate degrees typically take 4 years, whereas professional healthcare programs involve extended training pathways.',
+      'STEP 5: Research Future Market Scope\nInvestigate HEC-recognized universities, required technical skills, and employment demand in Pakistan and international remote job markets.'
     ]
   },
   {
@@ -72,39 +71,27 @@ export const BLOG_POSTS: BlogPost[] = [
     date: 'August 2026',
     author: 'Dreampath Career Advisory',
     excerpt: 'Choosing a career after intermediate or school is a huge decision. Here is a simple step-by-step guide to help Pakistani students pick the right path without getting confused.',
-    image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
     keyTakeaways: [
-      'Pick one main domain first before comparing individual degrees (avoid comparing apples to oranges)',
-      'Align your degree path with your personality (Extrovert vs Introvert strengths)',
-      'Be realistic about your timeline & financial situation (Long Path e.g. MBBS vs Fast Path e.g. IT)',
-      'Focus on learning practical, in-demand skills rather than relying solely on paper degrees'
+      'Pick one main domain first before comparing individual degrees',
+      'Align your degree path with your personality strengths',
+      'Be realistic about your timeline and financial situation',
+      'Focus on learning practical, in-demand skills'
     ],
     comments: [
       {
         id: 'c1',
         author: 'Ayesha Malik',
         role: 'FSc Pre-Medical Student',
-        text: 'This step-by-step guide is so helpful! Step 1 cleared up my confusion between Pharmacy and AI. Thank you Dreampath AI!',
+        text: 'This step-by-step guide is so helpful! Step 1 cleared up my confusion between Pharmacy and AI.',
         date: 'August 11, 2026 at 10:15 AM'
-      },
-      {
-        id: 'c2',
-        author: 'Counselor Hamza Khan',
-        role: 'Senior Career Advisor',
-        text: 'Excellent breakdown for Pakistani students. Step 3 about financial timeline is crucial. I always recommend students consider their family support window before committing to long medical paths.',
-        date: 'August 11, 2026 at 11:30 AM'
       }
     ],
     content: [
-      'Choosing a career after intermediate or school is a very big decision. In Pakistan, students often get confused because they get advice from everyone and try to compare completely different fields.',
-      'Here is a very simple, step-by-step guide to help you find your right path:',
-      'Step 1: Pick Your Domain First\nThe biggest mistake Pakistani students make is comparing unrelated fields. For example, they ask: "Should I choose Pharmacy or Artificial Intelligence?". This is like comparing apples to oranges.\nBefore choosing a degree, you must pick one main domain:\n• Medical & Health\n• IT & Computers\n• Business & Finance\n• Law\n• Arts & Creative Design\nOnce you pick one domain, you only look at degrees inside that area. This makes your choice much easier.',
-      'Step 2: Understand Your Personality\nYour career must match your natural strengths:\n• If you are outgoing (Extrovert): If you love talking to people, sharing ideas, and convincing others, you will do great in Business, Sales, Marketing, or Law.\n• If you are quiet (Introvert): If you like to work alone, solve math problems, write, or do deep research, you will thrive in IT, Software Engineering, or Analytics.',
-      'Step 3: Be Real About Time and Money\nAsk yourself how much time and money you can invest:\n• The Long Path: Becoming a doctor (MBBS) takes 10 to 12 years of hard study, house jobs, and specializations before you become financially stable. Ask yourself if your family can support you for this long.\n• The Fast Path: If your family needs financial support quickly, classical medical paths are not for you. Instead, choose IT, computer skills, or technical education. In IT, if you have good skills, you can start earning online even during your college years.',
-      'Step 4: Look for "Real Market Need" (Scope)\nIn Pakistan, people always ask: "Is there scope in this degree?". Scope simply means need. If the society needs a service, a job will always exist.\nYou also have to think about where you live. For example, a clinical psychologist can have a great career in a big city, but they might struggle to find customers in a small village where there is no awareness. Be ready to move where the need is.',
-      'Step 5: Stop Chasing "Job Security"\nMany parents force children into fields because they think government or medical jobs are 100% secure. But today, absolute job security does not exist in any profession.\nRemember: "Your degree is just the starting line — your skills and action will take you to the finish". Focus on learning real, practical skills rather than just getting a piece of paper.',
-      'Simple Checklist for You:\n• Choose one main field (like IT, Business, or Health).\n• Check your personality (do you love talking to people or working alone?).\n• Decide your timeline (do you need to earn in 3 years or can you wait 10 years?).\n• Learn a practical skill alongside your degree.',
-      'and then after that, add these words.\nhappy\nand it is on the understanding and the beautiful end of the disclosure.\nYou can invite me to write the first post.'
+      'Choosing a career after intermediate or school is a very big decision. In Pakistan, students often get confused because they receive conflicting advice from multiple sources.',
+      'Step 1: Pick Your Domain First\nThe biggest mistake students make is comparing unrelated fields. Pick one main domain (e.g., IT, Health, Business, or Law) before comparing individual degrees.',
+      'Step 2: Understand Your Personality\nMatch your degree path with your natural strengths. Extroverts thrive in business and law, while introverts often excel in software engineering and data analytics.',
+      'Step 3: Be Real About Time and Money\nEvaluate whether you can commit to long clinical training pathways or if you need a faster route to financial independence through IT skills.'
     ]
   },
   {
@@ -115,18 +102,17 @@ export const BLOG_POSTS: BlogPost[] = [
     date: 'August 2026',
     author: 'Dreampath Education Team',
     excerpt: 'A comprehensive, step-by-step strategy for Pakistani students preparing for top engineering, medical, and computing entrance exams.',
-    image: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1200&q=80',
     keyTakeaways: [
-      'Focus 70% of study time on Textbook MCQs (Punjab / Sindh / KPK boards)',
+      'Focus 70% of study time on provincial textbook MCQs',
       'Practice past papers under strict exam timer conditions',
       'Understand negative marking rules for FAST and NUST tests'
     ],
     content: [
-      'Entry tests in Pakistan decide university admissions for over 300,000 students every year. Whether you are targeting NUST, FAST-NUCES, GIKI, UET, or MDCAT, a structured study timeline is essential.',
-      '1. Master Textbook Fundamentals: Board textbook lines are the source of over 80% of entry test MCQs. Avoid relying solely on academy guidebooks without reading your official provincial textbooks first.',
-      '2. Time Management & Speed Drills: NUST NET gives you 180 minutes for 200 MCQs. You have less than 54 seconds per question. Train your mental math for basic physics and chemistry calculations.',
-      '3. Negative Marking Awareness: FAST deducts marks for incorrect answers in math and analytical sections. Never blind-guess when negative marking is enforced.',
-      '4. Mock Test Simulation: Take at least 10 full-length timed mock tests in the final two weeks leading up to your exam date.'
+      'Entry tests in Pakistan decide university admissions for over 300,000 students every year. Whether targeting NUST, FAST-NUCES, GIKI, or MDCAT, a structured timeline is essential.',
+      '1. Master Textbook Fundamentals: Board textbook lines are the source of over 80% of entry test MCQs.',
+      '2. Time Management & Speed Drills: NUST NET gives 180 minutes for 200 MCQs. Train your mental math calculations.',
+      '3. Negative Marking Awareness: FAST deducts marks for incorrect answers. Avoid blind guessing.'
     ]
   },
   {
@@ -137,18 +123,17 @@ export const BLOG_POSTS: BlogPost[] = [
     date: 'July 2026',
     author: 'Tech Career Desk',
     excerpt: 'Detailed comparison of BS Computer Science, Software Engineering, Artificial Intelligence, Cybersecurity, and Data Science scope and salary expectations.',
-    image: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=1200&q=80',
     keyTakeaways: [
       'BS CS offers the broadest versatility across global tech markets',
-      'AI & Data Science graduates are seeing 35% higher starting salaries in foreign remote roles',
-      'Hands-on portfolio projects matter more than GPA when landing your first software job'
+      'AI & Data Science graduates are seeing 35% higher starting salaries',
+      'Hands-on portfolio projects matter more than GPA'
     ],
     content: [
-      'The Pakistani IT sector exported over $3 Billion in services in 2025. Selecting the right computing degree sets the trajectory for your software engineering or tech career.',
-      '1. BS Computer Science (BS CS): The gold standard. Teaches theoretical foundations, algorithms, systems design, and problem solving applicable to any tech domain.',
-      '2. BS Software Engineering (BS SE): Focuses heavily on the software development lifecycle, testing, architecture, and project management.',
-      '3. BS Artificial Intelligence & Data Science: Specializes in Machine Learning, Deep Learning, MLOps, Big Data pipelines, and predictive analytics.',
-      '4. Salary Trends: Entry-level software developers in Lahore, Karachi, and Islamabad start at PKR 80,000 to 180,000/month, while remote foreign developers earn $1,000 to $3,500/month.'
+      'The Pakistani IT sector exported over $3 Billion in services. Selecting the right computing degree sets the trajectory for your software engineering career.',
+      '1. BS Computer Science: The gold standard for theoretical foundations and algorithms.',
+      '2. BS Software Engineering: Focuses on software development lifecycles and architecture.',
+      '3. BS Artificial Intelligence & Data Science: Specializes in Machine Learning and MLOps.'
     ]
   },
   {
@@ -159,83 +144,16 @@ export const BLOG_POSTS: BlogPost[] = [
     date: 'August 2026',
     author: 'Financial Aid Advisory',
     excerpt: 'Learn how to secure fully-funded undergraduate scholarships, tuition fee waivers, and monthly stipends at public and private Pakistani universities.',
-    image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80',
     keyTakeaways: [
-      'Ehsaas Undergraduate Scholarship covers 100% tuition + PKR 4,000 monthly stipend',
-      'PEEF (Punjab Educational Endowment Fund) offers need-plus-merit aid across all provinces',
-      'Apply early before official university admission deadline closes'
+      'Ehsaas Scholarship covers 100% tuition + monthly stipend',
+      'PEEF offers need-plus-merit aid across provinces',
+      'Apply early before admission deadlines close'
     ],
     content: [
-      'Financial constraints should never stop a talented student from pursuing higher education in Pakistan. Millions of Rupees in government and institutional scholarships go unclaimed every year.',
-      '1. HEC Need-Based Scholarships: Available at over 60 public universities across Pakistan. Covers full tuition and living expenses for deserving families.',
-      '2. PEEF Master & Undergraduate Programs: Special quota for orphans, children of grade 1-4 government employees, and minority students.',
-      '3. University Financial Aid Offices: NUST (NEED Initiative), FAST (Financial Assistance), IBA Karachi (National Talent Hunt Program), and LUMS (NOP) offer up to 100% financial aid.'
-    ]
-  },
-  {
-    id: 'fsc-pre-medical-options-beyond-mbbs',
-    title: 'FSc Pre-Medical Career Paths Beyond MBBS: BDS, Pharm-D, DPT & Biotech',
-    category: 'Medical',
-    readTime: '9 min read',
-    date: 'July 2026',
-    author: 'Health Sciences Wing',
-    excerpt: 'Couldn’t get into MBBS? Discover lucrative and high-impact health science degrees like Pharmacy, Physiotherapy, MLT, and Bioinformatics.',
-    image: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80',
-    keyTakeaways: [
-      'Pharm-D graduates have massive global opportunities in pharma R&D and hospital clinical roles',
-      'DPT (Doctor of Physical Therapy) is seeing explosive growth in sports medicine and rehabilitation',
-      'Biotechnology & Bioinformatics bridge biology with high-paying data science'
-    ],
-    content: [
-      'Over 180,000 students take MDCAT annually in Pakistan, but only ~18,000 MBBS/BDS seats exist nationwide. Missing an MBBS seat is not the end of a successful medical career.',
-      '1. Doctor of Pharmacy (Pharm-D): 5-year professional degree. Career options include industrial pharmaceutical manufacturing, drug inspection, clinical hospital pharmacy, and regulatory affairs.',
-      '2. Doctor of Physical Therapy (DPT): 5-year clinical degree. Physical therapists run independent private clinics, work in orthopedic hospitals, and guide sports teams.',
-      '3. BS Medical Laboratory Technology (MLT) & Radiology: 4-year allied health degrees with instant job placement in diagnostic centers and hospitals.',
-      '4. BS Biotechnology & Genetics: Prepares students for international scientific research, gene editing, vaccine manufacturing, and agricultural science.'
-    ]
-  },
-  {
-    id: 'freelancing-skills-for-pakistani-students',
-    title: 'Top 5 Freelancing & Tech Skills Pakistani Students Can Learn in College',
-    category: 'Skills & Freelancing',
-    readTime: '5 min read',
-    date: 'August 2026',
-    author: 'Digital Skills Team',
-    excerpt: 'How to earn $300 to $1,500/month while studying by mastering UI/UX design, Web Development, Copywriting, Video Editing, or Digital Marketing.',
-    image: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80',
-    keyTakeaways: [
-      'UI/UX design with Figma offers quick client acquisition on Upwork and Fiverr',
-      'Web development with React & Tailwind CSS enables high-ticket freelance projects',
-      'Consistent daily practice for 90 days is required before taking client orders'
-    ],
-    content: [
-      'Pakistan ranks among the top 4 freelancing nations globally. For university students, acquiring a marketable skill provides financial independence and real-world experience.',
-      '1. Front-End Web Development (HTML/CSS, Tailwind, React, Next.js): Build responsive websites for local businesses and foreign clients.',
-      '2. UI/UX Design (Figma): Design web and mobile app interfaces. Highly sought after by tech startups.',
-      '3. Video Editing & Motion Graphics (Premiere Pro, After Effects): YouTube content creators and TikTok brands constantly hire video editors.',
-      '4. Python & AI Automation: Build web scrapers, chatbots, and automated workflows for businesses.'
-    ]
-  },
-  {
-    id: 'study-abroad-scholarships-pakistani-students',
-    title: 'How to Win Fully Funded Scholarships to Study Abroad in 2026',
-    category: 'Study Abroad',
-    readTime: '10 min read',
-    date: 'June 2026',
-    author: 'Global Mobility Desk',
-    excerpt: 'Step-by-step roadmap for Erasmus Mundus, Chevening, Fulbright, Turkiye Burslari, and Chinese Government Scholarships (CSC).',
-    image: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=800&q=80',
-    keyTakeaways: [
-      'Start preparing your Statement of Purpose (SOP) 6 months before application deadlines',
-      'Maintain CGPA above 3.2 for Master scholarship eligibility',
-      'Secure strong recommendation letters from university professors'
-    ],
-    content: [
-      'Studying abroad on a full scholarship is a dream for thousands of Pakistani graduates. Foreign governments award thousands of all-inclusive grants annually.',
-      '1. Erasmus Mundus (Europe): Fully funded Master program allowing you to study across 2-3 European countries.',
-      '2. Turkiye Burslari Scholarship: Covers 100% tuition, monthly stipend, accommodation, Turkish language course, and return flight tickets.',
-      '3. Chinese Government Scholarship (CSC): Fully funded undergraduate and postgraduate seats in top ranked Chinese universities.',
-      '4. Fulbright Scholarship (USA): Premier award for Master’s and PhD studies in the United States.'
+      'Financial constraints should never stop a talented student from pursuing higher education in Pakistan.',
+      '1. HEC Need-Based Scholarships: Available at 60+ public universities, covering full tuition.',
+      '2. PEEF Programs: Special quotas for deserving students across all regions.'
     ]
   }
 ];
@@ -257,14 +175,14 @@ export const BLOG_CATEGORIES = [
 interface BlogProps {
   onOpenAssessment: () => void;
   onBookAppointment: () => void;
+  onNavigate?: (screen: any) => void;
 }
 
-export default function Blog({ onOpenAssessment, onBookAppointment }: BlogProps) {
+export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }: BlogProps) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activePost, setActivePost] = useState<BlogPost | null>(null);
   
-  // Custom comments state per post
   const [commentsMap, setCommentsMap] = useState<Record<string, BlogComment[]>>(() => {
     const initial: Record<string, BlogComment[]> = {};
     BLOG_POSTS.forEach(p => {
@@ -278,6 +196,13 @@ export default function Blog({ onOpenAssessment, onBookAppointment }: BlogProps)
   const [commentName, setCommentName] = useState('');
   const [commentText, setCommentText] = useState('');
   const [commentSubmitted, setCommentSubmitted] = useState(false);
+
+  // Scroll to top when activePost changes
+  useEffect(() => {
+    if (activePost) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activePost]);
 
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,6 +235,304 @@ export default function Blog({ onOpenAssessment, onBookAppointment }: BlogProps)
       post.category.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
   });
+
+  // If an article is active, render the professional 2-column Desktop & 1-column Mobile Layout
+  if (activePost) {
+    const relatedPosts = BLOG_POSTS.filter(p => p.id !== activePost.id).slice(0, 3);
+    const commentsList = commentsMap[activePost.id] || [];
+
+    return (
+      <div className="min-h-screen bg-slate-50 font-sans pb-32"> {/* ~120px bottom padding so floating buttons don't cover content */}
+        {/* Article Hero Banner with Dark Gradient Overlay for White Text Readability */}
+        <div className="relative bg-slate-900 text-white py-20 px-6 overflow-hidden border-b border-slate-800">
+          <div className="absolute inset-0 z-0">
+            <img 
+              src={activePost.image} 
+              alt={activePost.title} 
+              className="w-full h-full object-cover opacity-35"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/40" />
+          </div>
+
+          <div className="max-w-7xl mx-auto relative z-10 space-y-4">
+            <div className="flex items-center gap-3">
+              <button 
+                onClick={() => setActivePost(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                ← Back to All Articles
+              </button>
+              <span className="px-3 py-1 rounded-full bg-teal-400/20 text-teal-300 text-xs font-black uppercase tracking-wider">
+                {activePost.category}
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-4xl md:text-5xl font-black font-display tracking-tight text-white max-w-4xl leading-tight">
+              {activePost.title}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-4 text-slate-300 text-xs sm:text-sm font-semibold pt-2">
+              <span className="flex items-center gap-1.5"><User size={15} className="text-teal-400" /> {activePost.author}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1.5"><Calendar size={15} className="text-indigo-400" /> {activePost.date}</span>
+              <span>•</span>
+              <span className="flex items-center gap-1.5"><Clock size={15} className="text-purple-400" /> {activePost.readTime}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Content & Sidebar Grid Container */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            {/* LEFT COLUMN: Main Article (Max-width ~760-800px, font 16px+ mobile, line-height 1.7) */}
+            <article className="lg:col-span-8 bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-10 space-y-8">
+              
+              {/* Key Takeaways Box */}
+              <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl p-6 space-y-3">
+                <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-indigo-950 flex items-center gap-2">
+                  <Sparkles size={18} className="text-indigo-600" />
+                  <span>Key Takeaways for Students</span>
+                </h3>
+                <ul className="space-y-2.5">
+                  {activePost.keyTakeaways.map((takeaway, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm text-indigo-900 font-medium leading-relaxed">
+                      <CheckCircle size={16} className="text-indigo-600 shrink-0 mt-0.5" />
+                      <span>{takeaway}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Visual Roadmap for 5 Simple Steps */}
+              {activePost.id === '5-simple-steps-to-choose-the-right-career' && (
+                <div className="bg-slate-900 text-white p-6 sm:p-8 rounded-3xl shadow-lg border border-slate-800">
+                  <h4 className="text-xs font-black uppercase tracking-widest text-teal-400 mb-6 text-center font-display">
+                    🧭 Clean Visual Career Decision Roadmap
+                  </h4>
+                  <div className="flex flex-col items-center max-w-sm mx-auto space-y-2.5">
+                    {[
+                      { title: 'Interests', desc: 'Know what you enjoy' },
+                      { title: 'Budget', desc: 'Check family support & costs' },
+                      { title: 'Lifestyle', desc: 'Think about daily life' },
+                      { title: 'Study Time', desc: 'Check degree duration' },
+                      { title: 'Future Opportunities', desc: 'Research market demand' },
+                      { title: 'Make Your Decision', desc: 'Choose with confidence' }
+                    ].map((step, idx, arr) => (
+                      <React.Fragment key={step.title}>
+                        <div className="w-full bg-slate-800/90 border border-slate-700 px-4 py-3.5 rounded-2xl text-center shadow-sm">
+                          <span className="text-[10px] font-extrabold uppercase tracking-widest text-teal-300 block mb-0.5">Step {idx + 1}</span>
+                          <h5 className="font-bold text-sm text-white">{step.title}</h5>
+                          <p className="text-[11px] text-slate-400 font-medium">{step.desc}</p>
+                        </div>
+                        {idx < arr.length - 1 && (
+                          <div className="text-teal-400 font-bold text-sm my-0.5">↓</div>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Article Body Content (16px+ body text, line-height 1.7) */}
+              <div className="space-y-6 text-slate-700 text-base leading-[1.7] font-normal">
+                {activePost.content.map((paragraph, idx) => (
+                  <p key={idx} className="whitespace-pre-line">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+
+              {/* You May Also Like Section */}
+              <div className="pt-10 border-t border-slate-200 space-y-4">
+                <h3 className="text-lg font-black text-slate-900 font-display">You May Also Like</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {relatedPosts.map((rel) => (
+                    <div 
+                      key={rel.id}
+                      onClick={() => setActivePost(rel)}
+                      className="bg-slate-50 hover:bg-indigo-50/50 p-4 rounded-2xl border border-slate-200 transition-all cursor-pointer group flex flex-col justify-between"
+                    >
+                      <div className="space-y-2">
+                        <span className="text-[10px] font-extrabold uppercase text-indigo-600 block">{rel.category}</span>
+                        <h4 className="font-extrabold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
+                          {rel.title}
+                        </h4>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-semibold mt-3 block">{rel.readTime}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Reader Comments Section */}
+              <div className="pt-10 border-t border-slate-200 space-y-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-black text-slate-900 font-display">
+                    Community Discussion ({commentsList.length})
+                  </h3>
+                </div>
+
+                <div className="space-y-3">
+                  {commentsList.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic bg-slate-50 p-4 rounded-xl">
+                      No comments yet. Be the first to share your thoughts on this article!
+                    </p>
+                  ) : (
+                    commentsList.map((comm) => (
+                      <div key={comm.id} className="bg-slate-50 border border-slate-200 p-4 rounded-2xl space-y-1">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-bold text-slate-900">{comm.author} <span className="text-slate-400 font-normal">({comm.role})</span></span>
+                          <span className="text-slate-400 font-mono text-[10px]">{comm.date}</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">{comm.text}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form onSubmit={handleAddComment} className="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-5 space-y-3">
+                  <h4 className="font-black text-xs text-indigo-950 uppercase tracking-wider">Leave a Comment</h4>
+                  {commentSubmitted && (
+                    <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold">
+                      ✓ Comment posted successfully!
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Name (e.g. Zainab Fatima)"
+                    value={commentName}
+                    onChange={(e) => setCommentName(e.target.value)}
+                    className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800"
+                  />
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Share your thoughts or questions about this article..."
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800"
+                  />
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-sm"
+                  >
+                    Post Comment
+                  </button>
+                </form>
+              </div>
+
+            </article>
+
+            {/* RIGHT COLUMN: Dreampath AI Sticky Sidebar (5 Required Services) */}
+            <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
+              
+              {/* Service 1: Free Career Self-Assessment */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-3 relative overflow-hidden group">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-xl group-hover:scale-125 transition-transform" />
+                <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                  <GraduationCap size={20} />
+                </div>
+                <h3 className="font-black text-base text-slate-900 font-display">Free Career Self-Assessment</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Discover your interests, strengths, suitable degrees, and career pathways.
+                </p>
+                <button
+                  onClick={onOpenAssessment}
+                  className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Take Free Assessment</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+
+              {/* Service 2: Career Roadmaps */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-3 relative overflow-hidden group">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-teal-500/10 rounded-full blur-xl group-hover:scale-125 transition-transform" />
+                <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center font-bold">
+                  <Compass size={20} />
+                </div>
+                <h3 className="font-black text-base text-slate-900 font-display">Career Roadmaps</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Explore degree roadmaps, required skills, and career opportunities.
+                </p>
+                <button
+                  onClick={() => onNavigate && onNavigate('bridge')}
+                  className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Explore Career Roadmaps</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+
+              {/* Service 3: 1-to-1 Career Counseling */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-3 relative overflow-hidden group">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/10 rounded-full blur-xl group-hover:scale-125 transition-transform" />
+                <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                  <Calendar size={20} />
+                </div>
+                <h3 className="font-black text-base text-slate-900 font-display">1-to-1 Career Counseling</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Get personalized guidance about degrees, admissions, universities, and career planning.
+                </p>
+                <button
+                  onClick={onBookAppointment}
+                  className="w-full py-3 bg-purple-600 hover:bg-purple-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Explore Counseling</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+
+              {/* Service 4: AI Career Assistant */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-3 relative overflow-hidden group">
+                <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/10 rounded-full blur-xl group-hover:scale-125 transition-transform" />
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                  <MessageSquare size={20} />
+                </div>
+                <h3 className="font-black text-base text-slate-900 font-display">AI Career Assistant</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Ask questions and receive AI-powered career guidance.
+                </p>
+                <button
+                  onClick={() => onNavigate && onNavigate('chatbot')}
+                  className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Talk to AI Assistant</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+
+              {/* Service 5: Related Blog Articles */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-4">
+                <h3 className="font-black text-sm uppercase tracking-wider text-slate-900 font-display">Related Blog Articles</h3>
+                <div className="space-y-3">
+                  {BLOG_POSTS.filter(p => p.id !== activePost.id).slice(0, 3).map((post) => (
+                    <div
+                      key={post.id}
+                      onClick={() => setActivePost(post)}
+                      className="p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-200 transition-all cursor-pointer group flex items-center gap-3"
+                    >
+                      <img src={post.image} alt={post.title} className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
+                          {post.title}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 mt-0.5 block">{post.readTime}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </aside>
+
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen py-10 px-4 md:px-8 max-w-7xl mx-auto font-sans">
@@ -473,236 +696,6 @@ export default function Blog({ onOpenAssessment, onBookAppointment }: BlogProps)
           </button>
         </div>
       </div>
-
-      {/* Full Article Modal */}
-      <AnimatePresence>
-        {activePost && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white w-full max-w-3xl rounded-3xl overflow-hidden shadow-2xl border border-slate-200 my-8 relative max-h-[90vh] flex flex-col"
-            >
-              <div className="relative h-64 md:h-80 bg-slate-900 shrink-0">
-                <img
-                  src={activePost.image}
-                  alt={activePost.title}
-                  className="w-full h-full object-cover opacity-80"
-                />
-                <button
-                  onClick={() => setActivePost(null)}
-                  className="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-900/80 text-white flex items-center justify-center hover:bg-slate-900 transition-all cursor-pointer z-20"
-                >
-                  <X size={20} />
-                </button>
-                <div className="absolute bottom-6 left-6 right-6 text-white">
-                  <span className="px-3 py-1 bg-indigo-600 text-white text-[10px] uppercase font-extrabold tracking-wider rounded-md inline-block mb-2">
-                    {activePost.category}
-                  </span>
-                  <h2 className="text-xl md:text-3xl font-black leading-tight font-display">
-                    {activePost.title}
-                  </h2>
-                  <div className="flex items-center gap-4 text-slate-300 text-xs font-semibold mt-2">
-                    <span>{activePost.author}</span>
-                    <span>•</span>
-                    <span>{activePost.date}</span>
-                    <span>•</span>
-                    <span>{activePost.readTime}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-6 md:p-8 overflow-y-auto space-y-6 text-slate-700 text-sm leading-relaxed">
-                {/* Key Takeaways Box */}
-                <div className="bg-indigo-50/80 border border-indigo-200/80 rounded-2xl p-5">
-                  <h4 className="font-extrabold text-indigo-900 text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <Sparkles size={16} className="text-indigo-600" />
-                    Key Takeaways for Students
-                  </h4>
-                  <ul className="space-y-2">
-                    {activePost.keyTakeaways.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2 text-xs text-indigo-950 font-medium">
-                        <CheckCircle size={14} className="text-indigo-600 shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Visual Roadmap for 5 Simple Steps */}
-                {activePost.id === '5-simple-steps-to-choose-the-right-career' && (
-                  <div className="bg-slate-900 text-white p-6 rounded-3xl shadow-xl border border-indigo-500/30">
-                    <h4 className="text-xs font-black uppercase tracking-widest text-teal-400 mb-4 text-center font-display">
-                      🧭 Clean Visual Career Decision Roadmap
-                    </h4>
-                    <div className="flex flex-col items-center max-w-xs mx-auto space-y-2">
-                      {[
-                        { title: 'Interests', desc: 'Know what you enjoy' },
-                        { title: 'Budget', desc: 'Check family support & costs' },
-                        { title: 'Lifestyle', desc: 'Think about daily life' },
-                        { title: 'Study Time', desc: 'Check degree duration' },
-                        { title: 'Future Opportunities', desc: 'Research market demand' },
-                        { title: 'Make Your Decision', desc: 'Choose with confidence' }
-                      ].map((step, idx, arr) => (
-                        <React.Fragment key={step.title}>
-                          <div className="w-full bg-slate-800/90 border border-slate-700/80 px-4 py-3 rounded-2xl text-center shadow-sm">
-                            <span className="text-[10px] font-extrabold uppercase tracking-widest text-teal-300 block mb-0.5">Step {idx + 1}</span>
-                            <h5 className="font-bold text-sm text-white">{step.title}</h5>
-                            <p className="text-[11px] text-slate-400 font-medium">{step.desc}</p>
-                          </div>
-                          {idx < arr.length - 1 && (
-                            <div className="text-teal-400 font-bold text-sm my-0.5">↓</div>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Article Body Content */}
-                <div className="space-y-4">
-                  {activePost.content.map((para, i) => (
-                    <p key={i} className="text-slate-700 text-sm md:text-base leading-relaxed font-normal">
-                      {para}
-                    </p>
-                  ))}
-                </div>
-
-                {/* Article Footer CTA */}
-                <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div>
-                    <h5 className="font-bold text-slate-900 text-sm">Need help choosing your degree?</h5>
-                    <p className="text-slate-500 text-xs">Let Dreampath AI analyze your academic background in 2 minutes.</p>
-                  </div>
-                  <button
-                    onClick={() => { setActivePost(null); onOpenAssessment(); }}
-                    className="w-full sm:w-auto px-5 py-3 rounded-xl bg-slate-900 text-white font-extrabold text-xs uppercase tracking-wider hover:bg-slate-800 transition-all cursor-pointer shrink-0"
-                  >
-                    Take Free Assessment
-                  </button>
-                </div>
-
-                {/* Reader Comments Section */}
-                <div className="pt-8 border-t border-slate-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <h4 className="font-extrabold text-slate-900 text-base font-display">
-                      Community Discussion & Comments ({commentsMap[activePost.id]?.length || 0})
-                    </h4>
-                    <span className="text-xs text-indigo-600 font-bold bg-indigo-50 px-2.5 py-1 rounded-full">
-                      Join the Conversation
-                    </span>
-                  </div>
-
-                  {/* List of Comments */}
-                  <div className="space-y-3 mb-6">
-                    {(commentsMap[activePost.id] || []).length === 0 ? (
-                      <p className="text-xs text-slate-400 italic bg-slate-50 p-4 rounded-xl">
-                        No comments yet. Be the first to share your thoughts on this guide!
-                      </p>
-                    ) : (
-                      (commentsMap[activePost.id] || []).map((comment, index) => (
-                        <div key={comment.id} className="bg-slate-50 border border-slate-200/80 p-4 rounded-2xl">
-                          <div className="flex items-center justify-between mb-1">
-                            <div className="flex items-center gap-2">
-                              <span className="w-7 h-7 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center">
-                                {comment.author.charAt(0)}
-                              </span>
-                              <div>
-                                <span className="font-bold text-slate-900 text-xs">{comment.author}</span>
-                                <span className="text-[10px] text-slate-400 block font-medium">{comment.role}</span>
-                              </div>
-                            </div>
-                            <span className="text-[10px] text-slate-400 font-mono">{comment.date}</span>
-                          </div>
-                          <p className="text-xs text-slate-700 leading-relaxed mt-2 pl-9">
-                            {comment.text}
-                          </p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {/* Add Comment Form */}
-                  <form onSubmit={handleAddComment} className="bg-indigo-50/50 border border-indigo-100 rounded-2xl p-4 space-y-3">
-                    <h5 className="font-extrabold text-xs text-slate-800 uppercase tracking-wider">Leave a Comment</h5>
-                    
-                    {commentSubmitted && (
-                      <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold">
-                        ✓ Your comment has been posted!
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        placeholder="Your Name (e.g. Ali Ahmed)"
-                        value={commentName}
-                        onChange={(e) => setCommentName(e.target.value)}
-                        className="p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Your Student Role / City (e.g. FSc Student)"
-                        readOnly
-                        value="Dreampath Community Student"
-                        className="p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-medium text-slate-500 cursor-not-allowed"
-                      />
-                    </div>
-
-                    <textarea
-                      rows={3}
-                      required
-                      placeholder="Write your question, feedback, or thoughts on this article..."
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-sm"
-                    >
-                      Post Comment
-                    </button>
-                  </form>
-                </div>
-
-                {/* Discover Other Blogs Section */}
-                <div className="pt-8 border-t border-slate-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h4 className="font-extrabold text-slate-900 text-base font-display">
-                        Discover Other Career Articles & Guides
-                      </h4>
-                      <p className="text-xs text-slate-500">Explore more guides on entry tests, scholarships, and degree choices:</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {BLOG_POSTS.filter(p => p.id !== activePost.id).slice(0, 4).map((post) => (
-                      <div
-                        key={post.id}
-                        onClick={() => { setActivePost(post); }}
-                        className="bg-slate-50 hover:bg-indigo-50/50 p-3.5 rounded-2xl border border-slate-200/80 transition-all cursor-pointer group flex gap-3 items-center"
-                      >
-                        <img src={post.image} alt={post.title} className="w-16 h-16 rounded-xl object-cover shrink-0" />
-                        <div className="min-w-0">
-                          <span className="text-[9px] font-extrabold text-indigo-600 uppercase tracking-wider block">{post.category}</span>
-                          <h5 className="font-bold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug transition-colors">
-                            {post.title}
-                          </h5>
-                          <span className="text-[10px] text-slate-400 mt-1 block">{post.readTime}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

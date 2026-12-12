@@ -313,6 +313,7 @@ export default function App() {
           <Blog 
             onOpenAssessment={handleOpenAssessment}
             onBookAppointment={() => handleNavigate('appointment')}
+            onNavigate={handleNavigate}
           />
         )}
 
