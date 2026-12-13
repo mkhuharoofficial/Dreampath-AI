@@ -1,8 +1,17 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
+import {
+  BlogPost,
+  PRODUCTION_SITE_URL,
+  getArticleCanonicalUrl,
+  getBlogPostSlug,
+  getPublishedBlogPosts,
+  resolveBlogPostBySlug
+} from "./src/blogData";
 
 const ROLE_INSTRUCTIONS: Record<string, string> = {
   mentor:
@@ -218,7 +227,7 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
 
   // SEO Sitemap and Robots.txt endpoints
   app.get("/sitemap.xml", (req, res) => {
-    const baseUrl = "https://dreampathai.vercel.app";
+    const baseUrl = PRODUCTION_SITE_URL;
     const staticPages = [
       "",
       "/bridge",
@@ -234,25 +243,17 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
       "/contact"
     ];
 
-    const blogIds = [
-      "5-simple-steps-to-choose-the-right-career",
-      "how-to-choose-right-career-in-pakistan",
-      "nust-fast-mdcat-prep-2026",
-      "top-10-high-paying-cs-ai-degrees",
-      "hec-ehsaas-scholarships-guide",
-      "fsc-pre-medical-options-beyond-mbbs",
-      "freelancing-skills-for-pakistani-students",
-      "study-abroad-scholarships-pakistani-students"
-    ];
+    const publishedPosts = getPublishedBlogPosts();
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
     
-    staticPages.forEach(path => {
-      xml += `  <url>\n    <loc>${baseUrl}${path}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${path === "" ? "1.0" : "0.8"}</priority>\n  </url>\n`;
+    staticPages.forEach(pagePath => {
+      xml += `  <url>\n    <loc>${baseUrl}${pagePath}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${pagePath === "" ? "1.0" : "0.8"}</priority>\n  </url>\n`;
     });
 
-    blogIds.forEach(id => {
-      xml += `  <url>\n    <loc>${baseUrl}/blog#${id}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+    publishedPosts.forEach(post => {
+      const slug = getBlogPostSlug(post);
+      xml += `  <url>\n    <loc>${baseUrl}/blog/${slug}</loc>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
     });
 
     xml += `</urlset>`;
@@ -266,15 +267,119 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
     res.send(robots);
   });
 
+  const escapeHtmlAttr = (val: string) =>
+    String(val || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const injectArticleMetaHtml = (html: string, post: BlogPost): string => {
+    const canonicalUrl = getArticleCanonicalUrl(post);
+    const title = `${post.title} | Dreampath AI`;
+    const description = post.excerpt || post.title;
+    const image = post.image?.startsWith("http")
+      ? post.image
+      : `${PRODUCTION_SITE_URL}${post.image?.startsWith("/") ? post.image : `/${post.image || "logo.png"}`}`;
+
+    const jsonLd = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.title,
+      description,
+      image: [image],
+      author: {
+        "@type": "Organization",
+        name: post.author || "Dreampath AI"
+      },
+      publisher: {
+        "@type": "Organization",
+        name: "Dreampath AI",
+        logo: {
+          "@type": "ImageObject",
+          url: `${PRODUCTION_SITE_URL}/logo.png`
+        }
+      },
+      mainEntityOfPage: {
+        "@type": "WebPage",
+        "@id": canonicalUrl
+      }
+    }).replace(/</g, "\\u003c");
+
+    const metaBlock = `
+    <title>${escapeHtmlAttr(title)}</title>
+    <meta name="description" content="${escapeHtmlAttr(description)}" />
+    <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Dreampath AI" />
+    <meta property="og:title" content="${escapeHtmlAttr(post.title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(description)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(image)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(post.title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(image)}" />
+    <script type="application/ld+json">${jsonLd}</script>`;
+
+    let updated = html
+      .replace(/<title>[\s\S]*?<\/title>/i, "")
+      .replace(/<meta\s+name=["']description["'][^>]*>/gi, "")
+      .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, "")
+      .replace(/<meta\s+property=["']og:[^"']+["'][^>]*>/gi, "")
+      .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>/gi, "");
+
+    return updated.replace("</head>", `${metaBlock}\n  </head>`);
+  };
+
   // Vite middleware for development vs static build for production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
+
+    app.get("/blog/:slug", async (req, res, next) => {
+      try {
+        const resolved = resolveBlogPostBySlug(req.params.slug);
+        if (resolved?.redirectedFromOldSlug) {
+          return res.redirect(301, `/blog/${resolved.canonicalSlug}`);
+        }
+        if (resolved?.post) {
+          const indexPath = path.resolve(process.cwd(), "index.html");
+          const rawHtml = await fs.promises.readFile(indexPath, "utf-8");
+          const withMeta = injectArticleMetaHtml(rawHtml, resolved.post);
+          const transformed = await vite.transformIndexHtml(req.originalUrl, withMeta);
+          return res.status(200).set({ "Content-Type": "text/html" }).end(transformed);
+        }
+      } catch (err) {
+        console.warn("Blog SSR meta injection warning (dev):", err);
+      }
+      return next();
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+
+    app.get("/blog/:slug", async (req, res, next) => {
+      try {
+        const resolved = resolveBlogPostBySlug(req.params.slug);
+        if (resolved?.redirectedFromOldSlug) {
+          return res.redirect(301, `/blog/${resolved.canonicalSlug}`);
+        }
+        if (resolved?.post) {
+          const indexPath = path.join(distPath, "index.html");
+          const rawHtml = await fs.promises.readFile(indexPath, "utf-8");
+          const withMeta = injectArticleMetaHtml(rawHtml, resolved.post);
+          return res.status(200).set({ "Content-Type": "text/html" }).send(withMeta);
+        }
+      } catch (err) {
+        console.warn("Blog SSR meta injection warning (prod):", err);
+      }
+      return next();
+    });
+
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));

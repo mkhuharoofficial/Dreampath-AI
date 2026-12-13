@@ -1,191 +1,135 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Search, BookOpen, Clock, ArrowRight, X, Sparkles, Tag, Share2, Bookmark, 
-  CheckCircle, GraduationCap, Compass, MessageSquare, Calendar, User, ExternalLink 
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Search, BookOpen, Clock, ArrowRight, X, Sparkles, Share2,
+  CheckCircle, GraduationCap, Compass, MessageSquare, Calendar, User,
+  Copy, Check, Link2, AlertCircle
 } from 'lucide-react';
 import { LogoImage } from './LogoImage';
+import {
+  BLOG_POSTS,
+  BLOG_CATEGORIES,
+  BlogPost,
+  BlogComment,
+  PRODUCTION_SITE_URL,
+  getPublishedBlogPosts,
+  isPublishedBlogPost,
+  getBlogPostSlug,
+  resolveBlogPostBySlug,
+  getArticleRelativePath,
+  getArticleCanonicalUrl,
+  getArticleShareUrl,
+  getArticleShareMessage
+} from '../blogData';
 
-export interface BlogComment {
-  id: string;
-  author: string;
-  role: string;
-  text: string;
-  date: string;
-}
-
-export interface BlogPost {
-  id: string;
-  title: string;
-  category: string;
-  readTime: string;
-  date: string;
-  author: string;
-  excerpt: string;
-  image: string;
-  content: string[];
-  keyTakeaways: string[];
-  comments?: BlogComment[];
-}
-
-export const BLOG_POSTS: BlogPost[] = [
-  {
-    id: '5-simple-steps-to-choose-the-right-career',
-    title: '5 Simple Steps to Choose the Right Career',
-    category: 'Career Guidance',
-    readTime: '6 min read',
-    date: 'August 2026',
-    author: 'Dreampath Career Advisory',
-    excerpt: 'A simple guide for students after Matric, Intermediate, FSc, O-Level or A-Level to choose the right career step-by-step.',
-    image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80',
-    keyTakeaways: [
-      'Know your interests and explore fields like Medical, Technology, Business, Law, and Sciences',
-      'Check your budget, family support, and when you can realistically start earning',
-      'Think about the daily lifestyle, work environment, and routine you want',
-      'Understand study time: Technology & Business take ~4 years, MBBS is a long pathway',
-      'Research future opportunities, universities, market demand, and remote work'
-    ],
-    comments: [
-      {
-        id: 'c3',
-        author: 'Bilal Ahmed',
-        role: 'Intermediate Student',
-        text: 'Step 4 about study time and roadmap is super helpful. It really puts things into perspective!',
-        date: 'August 19, 2026 at 4:20 PM'
-      }
-    ],
-    content: [
-      'A simple guide for students after Matric, Intermediate, FSc, O-Level or A-Level in Pakistan.',
-      'STEP 1: Know Your Interests\nBefore choosing a degree, ask yourself what subjects you enjoy and what type of daily work excites you most. Dreampath AI helps you explore key areas including Medical & Health, Technology & Engineering, Business & Finance, and Law & Public Policy.',
-      'STEP 2: Check Your Budget & Timeline\nBefore committing to a multi-year degree, evaluate tuition fees, family financial support, and when you can realistically enter the job market. Technical and computing degrees offer faster pathways to remote USD earnings.',
-      'STEP 3: Think About the Life You Want\nConsider your preferred daily work environment. Do you prefer clinical hospital care, desk-based software development, corporate management, or scientific laboratory research?',
-      'STEP 4: Understand Degree Duration\nDifferent career pathways require varying commitments. Technology and business undergraduate degrees typically take 4 years, whereas professional healthcare programs involve extended training pathways.',
-      'STEP 5: Research Future Market Scope\nInvestigate HEC-recognized universities, required technical skills, and employment demand in Pakistan and international remote job markets.'
-    ]
-  },
-  {
-    id: 'how-to-choose-right-career-in-pakistan',
-    title: 'How to Choose the Right Career in Pakistan: A Simple Guide',
-    category: 'Career Guidance',
-    readTime: '5 min read',
-    date: 'August 2026',
-    author: 'Dreampath Career Advisory',
-    excerpt: 'Choosing a career after intermediate or school is a huge decision. Here is a simple step-by-step guide to help Pakistani students pick the right path without getting confused.',
-    image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
-    keyTakeaways: [
-      'Pick one main domain first before comparing individual degrees',
-      'Align your degree path with your personality strengths',
-      'Be realistic about your timeline and financial situation',
-      'Focus on learning practical, in-demand skills'
-    ],
-    comments: [
-      {
-        id: 'c1',
-        author: 'Ayesha Malik',
-        role: 'FSc Pre-Medical Student',
-        text: 'This step-by-step guide is so helpful! Step 1 cleared up my confusion between Pharmacy and AI.',
-        date: 'August 11, 2026 at 10:15 AM'
-      }
-    ],
-    content: [
-      'Choosing a career after intermediate or school is a very big decision. In Pakistan, students often get confused because they receive conflicting advice from multiple sources.',
-      'Step 1: Pick Your Domain First\nThe biggest mistake students make is comparing unrelated fields. Pick one main domain (e.g., IT, Health, Business, or Law) before comparing individual degrees.',
-      'Step 2: Understand Your Personality\nMatch your degree path with your natural strengths. Extroverts thrive in business and law, while introverts often excel in software engineering and data analytics.',
-      'Step 3: Be Real About Time and Money\nEvaluate whether you can commit to long clinical training pathways or if you need a faster route to financial independence through IT skills.'
-    ]
-  },
-  {
-    id: 'nust-fast-mdcat-prep-2026',
-    title: 'How to Prepare for NUST NET, FAST, MDCAT & ECAT Entry Tests in 2026',
-    category: 'Entry Tests',
-    readTime: '6 min read',
-    date: 'August 2026',
-    author: 'Dreampath Education Team',
-    excerpt: 'A comprehensive, step-by-step strategy for Pakistani students preparing for top engineering, medical, and computing entrance exams.',
-    image: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1200&q=80',
-    keyTakeaways: [
-      'Focus 70% of study time on provincial textbook MCQs',
-      'Practice past papers under strict exam timer conditions',
-      'Understand negative marking rules for FAST and NUST tests'
-    ],
-    content: [
-      'Entry tests in Pakistan decide university admissions for over 300,000 students every year. Whether targeting NUST, FAST-NUCES, GIKI, or MDCAT, a structured timeline is essential.',
-      '1. Master Textbook Fundamentals: Board textbook lines are the source of over 80% of entry test MCQs.',
-      '2. Time Management & Speed Drills: NUST NET gives 180 minutes for 200 MCQs. Train your mental math calculations.',
-      '3. Negative Marking Awareness: FAST deducts marks for incorrect answers. Avoid blind guessing.'
-    ]
-  },
-  {
-    id: 'top-10-high-paying-cs-ai-degrees',
-    title: 'Top 10 High-Paying Computer Science & AI Degrees in Pakistan for 2026',
-    category: 'Computer Science',
-    readTime: '8 min read',
-    date: 'July 2026',
-    author: 'Tech Career Desk',
-    excerpt: 'Detailed comparison of BS Computer Science, Software Engineering, Artificial Intelligence, Cybersecurity, and Data Science scope and salary expectations.',
-    image: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=1200&q=80',
-    keyTakeaways: [
-      'BS CS offers the broadest versatility across global tech markets',
-      'AI & Data Science graduates are seeing 35% higher starting salaries',
-      'Hands-on portfolio projects matter more than GPA'
-    ],
-    content: [
-      'The Pakistani IT sector exported over $3 Billion in services. Selecting the right computing degree sets the trajectory for your software engineering career.',
-      '1. BS Computer Science: The gold standard for theoretical foundations and algorithms.',
-      '2. BS Software Engineering: Focuses on software development lifecycles and architecture.',
-      '3. BS Artificial Intelligence & Data Science: Specializes in Machine Learning and MLOps.'
-    ]
-  },
-  {
-    id: 'hec-ehsaas-scholarships-guide',
-    title: 'Complete Guide to HEC, Ehsaas & PEEF Scholarships in Pakistan',
-    category: 'Scholarships',
-    readTime: '7 min read',
-    date: 'August 2026',
-    author: 'Financial Aid Advisory',
-    excerpt: 'Learn how to secure fully-funded undergraduate scholarships, tuition fee waivers, and monthly stipends at public and private Pakistani universities.',
-    image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80',
-    keyTakeaways: [
-      'Ehsaas Scholarship covers 100% tuition + monthly stipend',
-      'PEEF offers need-plus-merit aid across provinces',
-      'Apply early before admission deadlines close'
-    ],
-    content: [
-      'Financial constraints should never stop a talented student from pursuing higher education in Pakistan.',
-      '1. HEC Need-Based Scholarships: Available at 60+ public universities, covering full tuition.',
-      '2. PEEF Programs: Special quotas for deserving students across all regions.'
-    ]
-  }
-];
-
-export const BLOG_CATEGORIES = [
-  'All',
-  'Career Guidance',
-  'Computer Science',
-  'Engineering',
-  'Medical',
-  'Business',
-  'Scholarships',
-  'Universities',
-  'Entry Tests',
-  'Study Abroad',
-  'Skills & Freelancing'
-];
+export { BLOG_POSTS, BLOG_CATEGORIES };
+export type { BlogPost, BlogComment };
 
 interface BlogProps {
   onOpenAssessment: () => void;
   onBookAppointment: () => void;
   onNavigate?: (screen: any) => void;
+  activeSlug?: string | null;
+  onSelectSlug?: (slug: string | null) => void;
 }
 
-export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }: BlogProps) {
+function upsertMetaTag(attrName: 'name' | 'property', attrValue: string, content: string) {
+  if (typeof document === 'undefined') return;
+  let meta = document.head.querySelector(`meta[${attrName}="${attrValue}"]`) as HTMLMetaElement | null;
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.setAttribute(attrName, attrValue);
+    document.head.appendChild(meta);
+  }
+  meta.setAttribute('content', content);
+}
+
+function upsertCanonicalLink(href: string) {
+  if (typeof document === 'undefined') return;
+  let link = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'canonical');
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
+function upsertArticleJsonLd(post: BlogPost | null) {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById('dreampath-article-jsonld');
+  if (!post) {
+    if (existing) existing.remove();
+    return;
+  }
+
+  const canonicalUrl = getArticleCanonicalUrl(post, BLOG_POSTS);
+  const imageUrl = post.image?.startsWith('http')
+    ? post.image
+    : `${PRODUCTION_SITE_URL}${post.image?.startsWith('/') ? post.image : `/${post.image || 'logo.png'}`}`;
+
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: post.title,
+    description: post.excerpt || post.title,
+    image: [imageUrl],
+    author: {
+      '@type': 'Organization',
+      name: post.author || 'Dreampath AI'
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'Dreampath AI',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${PRODUCTION_SITE_URL}/logo.png`
+      }
+    },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': canonicalUrl
+    }
+  };
+
+  let script = existing as HTMLScriptElement | null;
+  if (!script) {
+    script = document.createElement('script');
+    script.id = 'dreampath-article-jsonld';
+    script.type = 'application/ld+json';
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(schema);
+}
+
+export default function Blog({
+  onOpenAssessment,
+  onBookAppointment,
+  onNavigate,
+  activeSlug,
+  onSelectSlug
+}: BlogProps) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activePost, setActivePost] = useState<BlogPost | null>(null);
-  
+  const [internalPostSlug, setInternalPostSlug] = useState<string | null>(null);
+  const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
+  const [copiedArticleLink, setCopiedArticleLink] = useState(false);
+  const [dismissedNotFound, setDismissedNotFound] = useState(false);
+  const shareMenuRef = useRef<HTMLDivElement>(null);
+
+  const publishedPosts = useMemo(() => getPublishedBlogPosts(BLOG_POSTS), []);
+
+  const currentSlug = activeSlug !== undefined ? activeSlug : internalPostSlug;
+  const resolvedResult = useMemo(
+    () => (currentSlug ? resolveBlogPostBySlug(currentSlug, BLOG_POSTS) : null),
+    [currentSlug]
+  );
+  const activePost = resolvedResult?.post ?? null;
+  const isUnknownSlug = Boolean(currentSlug && !resolvedResult && !dismissedNotFound);
+
   const [commentsMap, setCommentsMap] = useState<Record<string, BlogComment[]>>(() => {
     const initial: Record<string, BlogComment[]> = {};
-    BLOG_POSTS.forEach(p => {
+    BLOG_POSTS.forEach((p) => {
       if (p.comments) {
         initial[p.id] = [...p.comments];
       }
@@ -197,12 +141,173 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
   const [commentText, setCommentText] = useState('');
   const [commentSubmitted, setCommentSubmitted] = useState(false);
 
+  useEffect(() => {
+    setDismissedNotFound(false);
+    setIsShareMenuOpen(false);
+    setCopiedArticleLink(false);
+  }, [currentSlug]);
+
   // Scroll to top when activePost changes
   useEffect(() => {
     if (activePost) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [activePost]);
+
+  // Close share menu on outside click or Escape key
+  useEffect(() => {
+    if (!isShareMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (shareMenuRef.current && !shareMenuRef.current.contains(event.target as Node)) {
+        setIsShareMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsShareMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isShareMenuOpen]);
+
+  // Dynamic Document Title, Open Graph, Twitter Card & Canonical SEO metadata
+  useEffect(() => {
+    if (activePost && isPublishedBlogPost(activePost)) {
+      const canonicalUrl = getArticleCanonicalUrl(activePost, BLOG_POSTS);
+      const description = activePost.excerpt || activePost.title;
+      const imageUrl = activePost.image?.startsWith('http')
+        ? activePost.image
+        : `${PRODUCTION_SITE_URL}${activePost.image?.startsWith('/') ? activePost.image : `/${activePost.image || 'logo.png'}`}`;
+
+      document.title = `${activePost.title} | Dreampath AI`;
+      upsertMetaTag('name', 'description', description);
+      upsertCanonicalLink(canonicalUrl);
+      upsertMetaTag('property', 'og:type', 'article');
+      upsertMetaTag('property', 'og:site_name', 'Dreampath AI');
+      upsertMetaTag('property', 'og:title', activePost.title);
+      upsertMetaTag('property', 'og:description', description);
+      upsertMetaTag('property', 'og:image', imageUrl);
+      upsertMetaTag('property', 'og:url', canonicalUrl);
+      upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+      upsertMetaTag('name', 'twitter:title', activePost.title);
+      upsertMetaTag('name', 'twitter:description', description);
+      upsertMetaTag('name', 'twitter:image', imageUrl);
+      upsertArticleJsonLd(activePost);
+    } else {
+      const blogListingUrl = `${PRODUCTION_SITE_URL}/blog`;
+      const blogTitle = 'Dreampath AI Career & Education Blog | Dreampath AI';
+      const blogDesc =
+        'Practical guidance about degrees, universities, scholarships, entry tests, careers, technology, and studying in Pakistan and abroad.';
+      document.title = blogTitle;
+      upsertMetaTag('name', 'description', blogDesc);
+      upsertCanonicalLink(blogListingUrl);
+      upsertMetaTag('property', 'og:type', 'website');
+      upsertMetaTag('property', 'og:site_name', 'Dreampath AI');
+      upsertMetaTag('property', 'og:title', blogTitle);
+      upsertMetaTag('property', 'og:description', blogDesc);
+      upsertMetaTag('property', 'og:image', `${PRODUCTION_SITE_URL}/logo.png`);
+      upsertMetaTag('property', 'og:url', blogListingUrl);
+      upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+      upsertMetaTag('name', 'twitter:title', blogTitle);
+      upsertMetaTag('name', 'twitter:description', blogDesc);
+      upsertMetaTag('name', 'twitter:image', `${PRODUCTION_SITE_URL}/logo.png`);
+      upsertArticleJsonLd(null);
+    }
+
+    return () => {
+      document.title = 'Dreampath AI | AI-Powered Career Guidance System';
+      upsertArticleJsonLd(null);
+    };
+  }, [activePost]);
+
+  const openArticle = (post: BlogPost) => {
+    if (!isPublishedBlogPost(post)) return;
+    const slug = getBlogPostSlug(post, BLOG_POSTS);
+    if (onSelectSlug) {
+      onSelectSlug(slug);
+    } else {
+      setInternalPostSlug(slug);
+      window.history.pushState(null, '', `/blog/${slug}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const closeArticle = () => {
+    if (onSelectSlug) {
+      onSelectSlug(null);
+    } else {
+      setInternalPostSlug(null);
+      window.history.pushState(null, '', '/blog');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleArticleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, post: BlogPost) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    openArticle(post);
+  };
+
+  const handleCopyArticleLink = async (url: string) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopiedArticleLink(true);
+      setTimeout(() => setCopiedArticleLink(false), 3000);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        setCopiedArticleLink(true);
+        setTimeout(() => setCopiedArticleLink(false), 3000);
+      } catch {}
+      document.body.removeChild(textarea);
+    }
+  };
+
+  const handleNativeShare = async (post: BlogPost, shareUrl: string) => {
+    if (!isPublishedBlogPost(post)) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: post.title,
+          text: `Read this article on Dreampath AI: ${post.title}`,
+          url: shareUrl
+        });
+        setIsShareMenuOpen(false);
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    setIsShareMenuOpen(true);
+  };
 
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,7 +321,7 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
       date: 'Just now'
     };
 
-    setCommentsMap(prev => ({
+    setCommentsMap((prev) => ({
       ...prev,
       [activePost.id]: [...(prev[activePost.id] || []), newComment]
     }));
@@ -227,9 +332,10 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
     setTimeout(() => setCommentSubmitted(false), 4000);
   };
 
-  const filteredPosts = BLOG_POSTS.filter(post => {
+  const filteredPosts = publishedPosts.filter((post) => {
     const matchesCategory = selectedCategory === 'All' || post.category === selectedCategory;
-    const matchesSearch = searchQuery === '' || 
+    const matchesSearch =
+      searchQuery === '' ||
       post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       post.excerpt.toLowerCase().includes(searchQuery.toLowerCase()) ||
       post.category.toLowerCase().includes(searchQuery.toLowerCase());
@@ -237,34 +343,131 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
   });
 
   // If an article is active, render the professional 2-column Desktop & 1-column Mobile Layout
-  if (activePost) {
-    const relatedPosts = BLOG_POSTS.filter(p => p.id !== activePost.id).slice(0, 3);
+  if (activePost && isPublishedBlogPost(activePost)) {
+    const relatedPosts = publishedPosts.filter((p) => p.id !== activePost.id).slice(0, 3);
     const commentsList = commentsMap[activePost.id] || [];
+    const directShareUrl = getArticleShareUrl(activePost, BLOG_POSTS);
+    const shareMessage = getArticleShareMessage(activePost, directShareUrl);
+    const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
+    const facebookShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(directShareUrl)}&quote=${encodeURIComponent(`Read this article on Dreampath AI: ${activePost.title}`)}`;
+    const canUseNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
     return (
       <div className="min-h-screen bg-slate-50 font-sans pb-32"> {/* ~120px bottom padding so floating buttons don't cover content */}
         {/* Article Hero Banner with Dark Gradient Overlay for White Text Readability */}
-        <div className="relative bg-slate-900 text-white py-20 px-6 overflow-hidden border-b border-slate-800">
-          <div className="absolute inset-0 z-0">
-            <img 
-              src={activePost.image} 
-              alt={activePost.title} 
+        <div className="relative bg-slate-900 text-white py-20 px-6 overflow-visible border-b border-slate-800">
+          <div className="absolute inset-0 z-0 overflow-hidden">
+            <img
+              src={activePost.image}
+              alt={activePost.title}
               className="w-full h-full object-cover opacity-35"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/40" />
           </div>
 
           <div className="max-w-7xl mx-auto relative z-10 space-y-4">
-            <div className="flex items-center gap-3">
-              <button 
-                onClick={() => setActivePost(null)}
-                className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                ← Back to All Articles
-              </button>
-              <span className="px-3 py-1 rounded-full bg-teal-400/20 text-teal-300 text-xs font-black uppercase tracking-wider">
-                {activePost.category}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="/blog"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    closeArticle();
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                >
+                  ← Back to All Articles
+                </a>
+                <span className="px-3 py-1 rounded-full bg-teal-400/20 text-teal-300 text-xs font-black uppercase tracking-wider">
+                  {activePost.category}
+                </span>
+              </div>
+
+              {/* Hero Share Article Control */}
+              <div className="relative" ref={shareMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsShareMenuOpen((prev) => !prev)}
+                  aria-expanded={isShareMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label={`Share article: ${activePost.title}`}
+                  className="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <Share2 size={14} />
+                  <span>Share Article</span>
+                </button>
+
+                {isShareMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Share options"
+                    className="absolute right-0 mt-2 w-72 bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-3 space-y-2 z-50"
+                  >
+                    <div className="px-2 py-1 border-b border-slate-100">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                        Share Direct Article Link
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5" title={directShareUrl}>
+                        {directShareUrl}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleCopyArticleLink(directShareUrl)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-800 hover:text-indigo-700 font-bold text-xs flex items-center justify-between transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        {copiedArticleLink ? (
+                          <Check size={15} className="text-emerald-600" />
+                        ) : (
+                          <Copy size={15} className="text-indigo-600" />
+                        )}
+                        <span>{copiedArticleLink ? 'Article Link Copied!' : 'Copy Article Link'}</span>
+                      </span>
+                      {copiedArticleLink && (
+                        <span className="text-[10px] font-black text-emerald-600 uppercase">Copied</span>
+                      )}
+                    </button>
+
+                    <a
+                      role="menuitem"
+                      href={whatsappShareHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full px-3 py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center gap-2 transition-colors"
+                    >
+                      <MessageSquare size={15} className="text-emerald-600" />
+                      <span>Share on WhatsApp</span>
+                    </a>
+
+                    <a
+                      role="menuitem"
+                      href={facebookShareHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full px-3 py-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-100 text-blue-900 font-bold text-xs flex items-center gap-2 transition-colors"
+                    >
+                      <Share2 size={15} className="text-blue-600" />
+                      <span>Share on Facebook</span>
+                    </a>
+
+                    {canUseNativeShare && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleNativeShare(activePost, directShareUrl)}
+                        className="w-full px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Share2 size={15} className="text-teal-400" />
+                        <span>More Device Share Options</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <h1 className="text-2xl sm:text-4xl md:text-5xl font-black font-display tracking-tight text-white max-w-4xl leading-tight">
@@ -284,10 +487,10 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
         {/* Main Content & Sidebar Grid Container */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            
+
             {/* LEFT COLUMN: Main Article (Max-width ~760-800px, font 16px+ mobile, line-height 1.7) */}
             <article className="lg:col-span-8 bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-10 space-y-8">
-              
+
               {/* Key Takeaways Box */}
               <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl p-6 space-y-3">
                 <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-indigo-950 flex items-center gap-2">
@@ -343,25 +546,100 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
                 ))}
               </div>
 
+              {/* Direct Article Share Bar */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 font-display flex items-center gap-2">
+                      <Share2 size={16} className="text-indigo-600" />
+                      <span>Share This Article</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      Help friends and classmates discover this guide on Dreampath AI.
+                    </p>
+                  </div>
+                  {copiedArticleLink && (
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold self-start sm:self-auto"
+                    >
+                      <Check size={14} />
+                      <span>Direct link copied!</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-600">
+                  <Link2 size={14} className="text-indigo-500 shrink-0" />
+                  <span className="font-mono truncate select-all flex-1">{directShareUrl}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyArticleLink(directShareUrl)}
+                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                  >
+                    {copiedArticleLink ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    <span>{copiedArticleLink ? 'Link Copied!' : 'Copy Article Link'}</span>
+                  </button>
+
+                  <a
+                    href={whatsappShareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                  >
+                    <MessageSquare size={14} />
+                    <span>WhatsApp</span>
+                  </a>
+
+                  <a
+                    href={facebookShareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center gap-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    <Share2 size={14} />
+                    <span>Facebook</span>
+                  </a>
+
+                  {canUseNativeShare && (
+                    <button
+                      type="button"
+                      onClick={() => handleNativeShare(activePost, directShareUrl)}
+                      className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    >
+                      <Share2 size={14} />
+                      <span>Share via Device</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {/* You May Also Like Section */}
               <div className="pt-10 border-t border-slate-200 space-y-4">
                 <h3 className="text-lg font-black text-slate-900 font-display">You May Also Like</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {relatedPosts.map((rel) => (
-                    <div 
-                      key={rel.id}
-                      onClick={() => setActivePost(rel)}
-                      className="bg-slate-50 hover:bg-indigo-50/50 p-4 rounded-2xl border border-slate-200 transition-all cursor-pointer group flex flex-col justify-between"
-                    >
-                      <div className="space-y-2">
-                        <span className="text-[10px] font-extrabold uppercase text-indigo-600 block">{rel.category}</span>
-                        <h4 className="font-extrabold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
-                          {rel.title}
-                        </h4>
-                      </div>
-                      <span className="text-[11px] text-slate-400 font-semibold mt-3 block">{rel.readTime}</span>
-                    </div>
-                  ))}
+                  {relatedPosts.map((rel) => {
+                    const relPath = getArticleRelativePath(rel, BLOG_POSTS);
+                    return (
+                      <a
+                        key={rel.id}
+                        href={relPath}
+                        onClick={(e) => handleArticleLinkClick(e, rel)}
+                        className="bg-slate-50 hover:bg-indigo-50/60 hover:border-indigo-300 active:scale-[0.99] p-4 rounded-2xl border border-slate-200 transition-all cursor-pointer group flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                      >
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-extrabold uppercase text-indigo-600 block">{rel.category}</span>
+                          <h4 className="font-extrabold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
+                            {rel.title}
+                          </h4>
+                        </div>
+                        <span className="text-[11px] text-slate-400 font-semibold mt-3 block">{rel.readTime}</span>
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -427,7 +705,7 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
 
             {/* RIGHT COLUMN: Dreampath AI Sticky Sidebar (5 Required Services) */}
             <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
-              
+
               {/* Service 1: Free Career Self-Assessment */}
               <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-3 relative overflow-hidden group">
                 <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-xl group-hover:scale-125 transition-transform" />
@@ -508,21 +786,25 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
               <div className="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-4">
                 <h3 className="font-black text-sm uppercase tracking-wider text-slate-900 font-display">Related Blog Articles</h3>
                 <div className="space-y-3">
-                  {BLOG_POSTS.filter(p => p.id !== activePost.id).slice(0, 3).map((post) => (
-                    <div
-                      key={post.id}
-                      onClick={() => setActivePost(post)}
-                      className="p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-200 transition-all cursor-pointer group flex items-center gap-3"
-                    >
-                      <img src={post.image} alt={post.title} className="w-12 h-12 rounded-xl object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <h4 className="font-bold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
-                          {post.title}
-                        </h4>
-                        <span className="text-[10px] text-slate-400 mt-0.5 block">{post.readTime}</span>
-                      </div>
-                    </div>
-                  ))}
+                  {publishedPosts.filter((p) => p.id !== activePost.id).slice(0, 3).map((post) => {
+                    const postPath = getArticleRelativePath(post, BLOG_POSTS);
+                    return (
+                      <a
+                        key={post.id}
+                        href={postPath}
+                        onClick={(e) => handleArticleLinkClick(e, post)}
+                        className="p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50/60 hover:border-indigo-300 active:scale-[0.99] border border-slate-200 transition-all cursor-pointer group flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                      >
+                        <img src={post.image} alt={post.title} className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-xs text-slate-900 group-hover:text-indigo-600 line-clamp-2 leading-snug">
+                            {post.title}
+                          </h4>
+                          <span className="text-[10px] text-slate-400 mt-0.5 block">{post.readTime}</span>
+                        </div>
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -536,6 +818,26 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
 
   return (
     <div className="min-h-screen py-10 px-4 md:px-8 max-w-7xl mx-auto font-sans">
+      {/* Unknown / Unavailable Article Notice */}
+      {isUnknownSlug && (
+        <div className="mb-8 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <AlertCircle size={18} className="text-amber-600 shrink-0" />
+            <span>The requested article could not be found or is currently unavailable. Browse all published articles below.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDismissedNotFound(true);
+              closeArticle();
+            }}
+            className="px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Hero Section */}
       <div className="text-center max-w-3xl mx-auto mb-12">
         <div className="flex justify-center mb-4">
@@ -549,11 +851,11 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
           <BookOpen size={14} className="text-indigo-600" />
           <span>Dreampath AI Knowledge Hub</span>
         </motion.div>
-        
+
         <h1 className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight font-display mb-4">
           Dreampath AI <span className="bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-600 bg-clip-text text-transparent">Career & Education Blog</span>
         </h1>
-        
+
         <p className="text-slate-600 text-sm md:text-base font-medium leading-relaxed">
           Practical guidance about degrees, universities, scholarships, entry tests, careers, technology, and studying in Pakistan and abroad.
         </p>
@@ -572,7 +874,7 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
               className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
             />
             {searchQuery && (
-              <button 
+              <button
                 onClick={() => setSearchQuery('')}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
@@ -615,54 +917,62 @@ export default function Blog({ onOpenAssessment, onBookAppointment, onNavigate }
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-          {filteredPosts.map((post) => (
-            <motion.div
-              key={post.id}
-              whileHover={{ y: -4 }}
-              className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl transition-all flex flex-col group"
-            >
-              <div className="relative h-48 overflow-hidden bg-slate-100">
-                <img
-                  src={post.image}
-                  alt={post.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                <span className="absolute top-3 left-3 px-3 py-1 bg-slate-950/80 backdrop-blur-md text-white text-[10px] uppercase tracking-wider font-extrabold rounded-lg">
-                  {post.category}
-                </span>
-              </div>
+          {filteredPosts.map((post) => {
+            const articlePath = getArticleRelativePath(post, BLOG_POSTS);
+            return (
+              <motion.article
+                key={post.id}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.99 }}
+                className="h-full"
+              >
+                <a
+                  href={articlePath}
+                  onClick={(e) => handleArticleLinkClick(e, post)}
+                  aria-label={`Read article: ${post.title}`}
+                  className="h-full bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:border-indigo-300/80 active:bg-slate-50/70 transition-all flex flex-col group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 touch-manipulation"
+                >
+                  <div className="relative h-48 overflow-hidden bg-slate-100">
+                    <img
+                      src={post.image}
+                      alt={post.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <span className="absolute top-3 left-3 px-3 py-1 bg-slate-950/80 backdrop-blur-md text-white text-[10px] uppercase tracking-wider font-extrabold rounded-lg">
+                      {post.category}
+                    </span>
+                  </div>
 
-              <div className="p-6 flex flex-col flex-grow">
-                <div className="flex items-center gap-3 text-slate-400 text-xs font-semibold mb-2">
-                  <span className="flex items-center gap-1">
-                    <Clock size={12} />
-                    {post.readTime}
-                  </span>
-                  <span>•</span>
-                  <span>{post.date}</span>
-                </div>
+                  <div className="p-6 flex flex-col flex-grow">
+                    <div className="flex items-center gap-3 text-slate-400 text-xs font-semibold mb-2">
+                      <span className="flex items-center gap-1">
+                        <Clock size={12} />
+                        {post.readTime}
+                      </span>
+                      <span>•</span>
+                      <span>{post.date}</span>
+                    </div>
 
-                <h3 className="text-lg font-extrabold text-slate-900 leading-snug mb-2 group-hover:text-indigo-600 transition-colors">
-                  {post.title}
-                </h3>
+                    <h3 className="text-lg font-extrabold text-slate-900 leading-snug mb-2 group-hover:text-indigo-600 transition-colors">
+                      {post.title}
+                    </h3>
 
-                <p className="text-slate-600 text-xs line-clamp-3 leading-relaxed mb-6">
-                  {post.excerpt}
-                </p>
+                    <p className="text-slate-600 text-xs line-clamp-3 leading-relaxed mb-6">
+                      {post.excerpt}
+                    </p>
 
-                <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500">{post.author}</span>
-                  <button
-                    onClick={() => setActivePost(post)}
-                    className="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white font-extrabold text-xs transition-all flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Read Article</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ))}
+                    <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-500">{post.author}</span>
+                      <span className="px-4 py-2 rounded-xl bg-indigo-50 group-hover:bg-indigo-600 text-indigo-700 group-hover:text-white font-extrabold text-xs transition-all flex items-center gap-1 shrink-0">
+                        <span>Read Article</span>
+                        <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              </motion.article>
+            );
+          })}
         </div>
       )}
 

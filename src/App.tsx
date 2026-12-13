@@ -13,6 +13,7 @@ import AuthPage from './components/AuthPage';
 import Layout from './components/Layout';
 import { Degree } from './types';
 import { DEGREES } from './data';
+import { resolveBlogPostBySlug } from './blogData';
 import { auth, onAuthStateChanged, signOut } from './services/firebase';
 
 export type ScreenState = 
@@ -32,6 +33,7 @@ export default function App() {
   const ADMIN_EMAIL = "dreampathai.official@gmail.com";
 
   const [screen, setScreen] = useState<ScreenState>('landing');
+  const [activeBlogSlug, setActiveBlogSlug] = useState<string | null>(null);
   const [selectedDegree, setSelectedDegree] = useState<Degree | null>(null);
   const [chatPromptToTrigger, setChatPromptToTrigger] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -80,34 +82,85 @@ export default function App() {
     setScreen('landing');
   };
 
-  // Monitor deep-link parameters on mount and hash changes
+  // Monitor deep-link parameters on mount, hashchange, and browser popstate
   useEffect(() => {
     const checkDeepLink = () => {
-      const hash = window.location.hash.toLowerCase();
-      const pathname = window.location.pathname.toLowerCase();
+      const rawHash = window.location.hash;
+      const hash = rawHash.toLowerCase();
+      const rawPathname = window.location.pathname;
+      const pathname = rawPathname.toLowerCase();
 
-      if (hash === '#assessment' || pathname.endsWith('/assessment')) {
-        setScreen('assessment');
-        return;
-      }
-      if (hash === '#blog' || pathname.endsWith('/blog')) {
+      // Direct blog article URL: /blog/:slug
+      const blogSlugMatch = rawPathname.match(/^\/blog\/([^/?#]+)\/?$/i);
+      if (blogSlugMatch) {
+        const rawSlug = blogSlugMatch[1];
+        const resolved = resolveBlogPostBySlug(rawSlug);
+        if (resolved) {
+          if (resolved.redirectedFromOldSlug) {
+            window.history.replaceState(null, '', `/blog/${resolved.canonicalSlug}`);
+          }
+          setActiveBlogSlug(resolved.canonicalSlug);
+        } else {
+          setActiveBlogSlug(rawSlug);
+        }
         setScreen('blog');
         return;
       }
+
+      if (hash === '#assessment' || pathname.endsWith('/assessment')) {
+        setActiveBlogSlug(null);
+        setScreen('assessment');
+        return;
+      }
+
+      if (hash === '#blog' || hash.startsWith('#blog/') || pathname === '/blog' || pathname === '/blog/') {
+        const hashSlugCandidate = hash.startsWith('#blog/')
+          ? rawHash.slice(6)
+          : rawHash.length > 1 && hash !== '#blog'
+          ? rawHash.slice(1)
+          : '';
+        if (hashSlugCandidate) {
+          const resolved = resolveBlogPostBySlug(hashSlugCandidate);
+          if (resolved) {
+            window.history.replaceState(null, '', `/blog/${resolved.canonicalSlug}`);
+            setActiveBlogSlug(resolved.canonicalSlug);
+            setScreen('blog');
+            return;
+          }
+        }
+        setActiveBlogSlug(null);
+        setScreen('blog');
+        return;
+      }
+
       if (hash === '#appointment' || pathname.endsWith('/appointment') || hash === '#book') {
+        setActiveBlogSlug(null);
         setScreen('appointment');
         return;
       }
       if (hash === '#admin' || pathname.endsWith('/admin')) {
+        setActiveBlogSlug(null);
         setScreen('admin');
         return;
       }
       if (hash === '#dashboard' || pathname.endsWith('/dashboard')) {
+        setActiveBlogSlug(null);
         setScreen('dashboard');
         return;
       }
       if (hash === '#auth' || hash === '#login' || pathname.endsWith('/auth') || pathname.endsWith('/login')) {
+        setActiveBlogSlug(null);
         setScreen('auth');
+        return;
+      }
+      if (hash === '#bridge') {
+        setActiveBlogSlug(null);
+        setScreen('bridge');
+        return;
+      }
+      if (hash === '#landing') {
+        setActiveBlogSlug(null);
+        setScreen('landing');
         return;
       }
 
@@ -127,16 +180,25 @@ export default function App() {
       if (targetId) {
         const found = DEGREES.find(d => d.id.toLowerCase() === targetId.toLowerCase());
         if (found) {
+          setActiveBlogSlug(null);
           setSelectedDegree(found);
           setScreen('degree');
+          return;
         }
+      }
+
+      if ((pathname === '/' || pathname === '') && !hash && !window.location.search) {
+        setActiveBlogSlug(null);
+        setScreen('landing');
       }
     };
 
     checkDeepLink();
     window.addEventListener('hashchange', checkDeepLink);
+    window.addEventListener('popstate', checkDeepLink);
     return () => {
       window.removeEventListener('hashchange', checkDeepLink);
+      window.removeEventListener('popstate', checkDeepLink);
     };
   }, []);
 
@@ -200,9 +262,10 @@ export default function App() {
       setIsAuthModalOpen(true);
       return;
     }
+    setActiveBlogSlug(null);
     setScreen('assessment');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    window.history.pushState(null, '', '#assessment');
+    window.history.pushState(null, '', '/#assessment');
   };
 
   const handleNavigate = (targetScreen: ScreenState) => {
@@ -212,9 +275,26 @@ export default function App() {
       setIsAuthModalOpen(true);
       return;
     }
+    setActiveBlogSlug(null);
     setScreen(targetScreen);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    window.history.pushState(null, '', `#${targetScreen}`);
+    if (targetScreen === 'blog') {
+      window.history.pushState(null, '', '/blog');
+    } else if (targetScreen === 'landing') {
+      window.history.pushState(null, '', '/');
+    } else {
+      window.history.pushState(null, '', `/#${targetScreen}`);
+    }
+  };
+
+  const handleSelectBlogSlug = (slug: string | null) => {
+    setActiveBlogSlug(slug);
+    setScreen('blog');
+    const targetUrl = slug ? `/blog/${slug}` : '/blog';
+    if (window.location.pathname !== targetUrl || window.location.hash) {
+      window.history.pushState(null, '', targetUrl);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenChatWithPrompt = (promptText: string) => {
@@ -314,6 +394,8 @@ export default function App() {
             onOpenAssessment={handleOpenAssessment}
             onBookAppointment={() => handleNavigate('appointment')}
             onNavigate={handleNavigate}
+            activeSlug={activeBlogSlug}
+            onSelectSlug={handleSelectBlogSlug}
           />
         )}
 
