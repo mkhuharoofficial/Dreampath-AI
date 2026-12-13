@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Brain, MessageSquare, Sparkles, X, Send, Bot, User, HelpCircle, 
   Download, FileText, Menu, Calendar, BookOpen, UserCheck, ShieldCheck, LogOut, LogIn,
-  CheckCircle2, AlertCircle, RefreshCw, RotateCcw, Zap
+  CheckCircle2, AlertCircle, RefreshCw, RotateCcw, Zap, ArrowRight, Compass, GraduationCap
 } from 'lucide-react';
 import { 
   getAISuggestion, 
@@ -12,6 +12,7 @@ import {
   ChatMode
 } from '../services/geminiService';
 import { Degree } from '../types';
+import { DEGREES } from '../data';
 import { buildStudentCareerContext } from '../utils/studentContextHelper';
 import { generate2026RoadmapsPDF } from '../utils/roadmapPdfGenerator';
 import { LogoImage } from './LogoImage';
@@ -39,6 +40,31 @@ interface LayoutProps {
   chatPromptToTrigger?: string | null;
   onClearChatPrompt?: () => void;
 }
+
+export type ChatCategory = 'Career Helper' | 'Universities' | 'Roadmaps' | 'Degrees';
+
+export const CATEGORY_QUICK_QUESTIONS: Record<ChatCategory, string[]> = {
+  'Career Helper': [
+    "Which degree suits me?",
+    "How does the 12-question test work?",
+    "1-to-1 Career Counseling"
+  ],
+  'Universities': [
+    "Top CS universities in Pakistan",
+    "Top Medical & Engineering universities",
+    "How to calculate merit / CPN?"
+  ],
+  'Roadmaps': [
+    "BS Computer Science roadmap",
+    "BS Artificial Intelligence roadmap",
+    "Medical & Business roadmaps"
+  ],
+  'Degrees': [
+    "Scope of BS Computer Science",
+    "Best degrees after FSc Pre-Medical",
+    "High-scope Business & Tech degrees"
+  ]
+};
 
 export default function Layout({ 
   children, 
@@ -70,7 +96,8 @@ export default function Layout({
   };
 
   const [chatInput, setChatInput] = useState('');
-  const [chatMode, setChatMode] = useState<ChatMode>('balanced');
+  const [chatMode] = useState<ChatMode>('balanced');
+  const [activeCategory, setActiveCategory] = useState<ChatCategory>('Career Helper');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([INITIAL_GREETING]);
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
@@ -178,6 +205,26 @@ export default function Layout({
     }
   };
 
+  const handleActionClick = (actionType: string, degreeId?: string) => {
+    if (actionType === 'assessment') {
+      setIsChatOpen(false);
+      onOpenAssessment();
+    } else if (actionType === 'bridge') {
+      setIsChatOpen(false);
+      onNavigate('bridge');
+    } else if (actionType === 'degree' && degreeId) {
+      const found = DEGREES.find(d => d.id === degreeId);
+      if (found) {
+        setIsChatOpen(false);
+        // Navigate to degree blueprint
+        window.location.hash = `#degree=${found.id}`;
+      } else {
+        setIsChatOpen(false);
+        onNavigate('bridge');
+      }
+    }
+  };
+
   const renderInlineFormatting = (text: string) => {
     const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
     return parts.map((part, i) => {
@@ -196,9 +243,30 @@ export default function Layout({
       return <span className="whitespace-pre-line">{content}</span>;
     }
 
+    const lower = content.toLowerCase();
+    let matchedDegreeId = 'computer-science';
+    let matchedDegreeTitle = 'BS Computer Science';
+
+    if (lower.includes('artificial intelligence') || lower.includes('ai') || lower.includes('data science')) {
+      matchedDegreeId = 'artificial-intelligence';
+      matchedDegreeTitle = 'BS Artificial Intelligence';
+    } else if (lower.includes('software engineering') || lower.includes('software')) {
+      matchedDegreeId = 'software-engineering';
+      matchedDegreeTitle = 'Software Engineering';
+    } else if (lower.includes('mbbs') || lower.includes('medical') || lower.includes('doctor')) {
+      matchedDegreeId = 'mbbs';
+      matchedDegreeTitle = 'MBBS / Medical';
+    } else if (lower.includes('engineering') || lower.includes('civil') || lower.includes('electrical')) {
+      matchedDegreeId = 'electrical-engineering';
+      matchedDegreeTitle = 'Electrical Engineering';
+    } else if (lower.includes('business') || lower.includes('bba') || lower.includes('finance') || lower.includes('acca')) {
+      matchedDegreeId = 'bba';
+      matchedDegreeTitle = 'BBA / Business';
+    }
+
     const lines = content.split('\n');
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {lines.map((rawLine, idx) => {
           const line = rawLine.trimEnd();
           if (!line.trim()) {
@@ -232,33 +300,41 @@ export default function Layout({
           }
           return <p key={idx}>{renderInlineFormatting(line)}</p>;
         })}
+
+        {/* Action Buttons Rendered Inside Message Bubble */}
+        <div className="pt-3 mt-2 border-t border-slate-200/80 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => handleActionClick('degree', matchedDegreeId)}
+            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
+          >
+            <span>View {matchedDegreeTitle} Roadmap</span>
+            <ArrowRight size={12} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleActionClick('bridge')}
+            className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
+          >
+            <span>Explore All Career Roadmaps</span>
+            <ArrowRight size={12} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleActionClick('assessment')}
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
+          >
+            <span>Take Free Self-Assessment</span>
+            <ArrowRight size={12} />
+          </button>
+        </div>
       </div>
     );
   };
 
-  const activeStudentContext = isChatOpen ? getLiveStudentContext() : null;
-
-  const quickQuestions = selectedDegree
-    ? [
-        `Entry test & merit for ${selectedDegree.title}?`,
-        `Top Pakistani universities for ${selectedDegree.title}?`,
-        `Job market & salary for ${selectedDegree.title}?`,
-        `Skills I should build for ${selectedDegree.title}?`
-      ]
-    : activeStudentContext?.assessmentProgress?.completed
-      ? [
-          `Best universities in Pakistan for ${activeStudentContext.assessmentProgress.targetDomain || 'my stream'}?`,
-          `Which scholarships can I apply for?`,
-          `How should I prepare for upcoming entry tests?`,
-          `Should I take short courses alongside my degree?`
-        ]
-      : [
-          "What are top CS universities in Pakistan?",
-          "Software vs Data Science career prospects?",
-          "Medical vs Engineering salaries in Pakistan?",
-          "How to prepare for NUST & FAST entrance tests?"
-        ];
-
+  const currentQuickQuestions = CATEGORY_QUICK_QUESTIONS[activeCategory];
   const [isGeneratingRoadmapsPDF, setIsGeneratingRoadmapsPDF] = useState(false);
 
   const handleDownloadRoadmaps = async () => {
@@ -538,9 +614,9 @@ export default function Layout({
               initial={{ opacity: 0, y: 40, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 40, scale: 0.95 }}
-              className="fixed bottom-0 right-0 md:bottom-20 md:right-6 w-full md:w-[420px] h-[85vh] md:h-[600px] bg-white border border-slate-200 shadow-2xl rounded-t-3xl md:rounded-3xl z-[60] flex flex-col overflow-hidden"
+              className="fixed bottom-0 right-0 md:bottom-20 md:right-6 w-full md:w-[420px] h-[85vh] md:h-[620px] bg-white border border-slate-200 shadow-2xl rounded-t-3xl md:rounded-3xl z-[60] flex flex-col overflow-hidden"
             >
-              {/* Chat Header */}
+              {/* Chat Header (Clean, No Standard Button) */}
               <div className="bg-slate-900 text-white p-4 px-5 flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-3">
                   <LogoImage className="w-9 h-9 object-contain brightness-110" />
@@ -548,25 +624,11 @@ export default function Layout({
                     <h3 className="font-extrabold text-sm">Dreampath AI Assistant</h3>
                     <p className="text-[10px] text-teal-400 font-bold flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-ping" />
-                      <span>Online • {chatMode === 'fast' ? 'Fast Mode' : 'Career Mentor'}</span>
+                      <span>Online • Career Helper</span>
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setChatMode(prev => prev === 'balanced' ? 'fast' : 'balanced')}
-                    disabled={isChatLoading}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition-colors cursor-pointer ${
-                      chatMode === 'fast'
-                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                    }`}
-                    title={chatMode === 'fast' ? 'Fast mode active (switch to Standard)' : 'Switch to Fast reply mode'}
-                  >
-                    <Zap size={11} />
-                    <span>{chatMode === 'fast' ? 'Fast' : 'Standard'}</span>
-                  </button>
                   <button
                     type="button"
                     onClick={handleResetChat}
@@ -586,28 +648,23 @@ export default function Layout({
                 </div>
               </div>
 
-              {/* Active Student Progress & Degree Context Bar */}
-              {activeStudentContext && (
-                <div className="px-4 py-2 bg-indigo-50/90 border-b border-indigo-100 flex items-center justify-between gap-2 text-[11px] shrink-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Sparkles size={12} className="text-indigo-600 shrink-0" />
-                    <span className="font-bold text-indigo-950 truncate">
-                      {selectedDegree
-                        ? `Degree: ${selectedDegree.title}`
-                        : activeStudentContext.assessmentProgress.completed
-                          ? `Assessment Done${activeStudentContext.assessmentProgress.targetDomain ? ` • ${activeStudentContext.assessmentProgress.targetDomain}` : ''}`
-                          : activeStudentContext.assessmentProgress.answeredCount > 0
-                            ? `Assessment: ${activeStudentContext.assessmentProgress.answeredCount}/12 answered`
-                            : activeStudentContext.careerStage}
-                    </span>
-                  </div>
-                  {activeStudentContext.educationLevel && (
-                    <span className="shrink-0 px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-700 font-bold text-[10px]">
-                      {activeStudentContext.educationLevel}
-                    </span>
-                  )}
-                </div>
-              )}
+              {/* Top Category Pills Row */}
+              <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+                {(['Career Helper', 'Universities', 'Roadmaps', 'Degrees'] as ChatCategory[]).map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setActiveCategory(category)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
+                      activeCategory === category
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200/80'
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
 
               {/* Chat Message Stream */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
@@ -636,7 +693,7 @@ export default function Layout({
                           {msg.isError ? <AlertCircle size={14} /> : <Bot size={14} />}
                         </div>
                       )}
-                      <div className={`max-w-[82%] p-3 rounded-2xl text-xs font-medium leading-relaxed shadow-xs ${
+                      <div className={`max-w-[85%] p-3.5 rounded-2xl text-xs font-medium leading-relaxed shadow-xs ${
                         msg.role === 'user' 
                           ? 'bg-indigo-600 text-white rounded-tr-none' 
                           : msg.isError
@@ -677,18 +734,18 @@ export default function Layout({
                 <div ref={chatEndRef} />
               </div>
 
-              {/* Quick Questions Helper Bar */}
-              <div className="px-3 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0">
-                  Quick Ask:
+              {/* Dynamic Quick Ask Bar */}
+              <div className="px-3 py-2.5 bg-white border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 shrink-0">
+                  Quick Ask ({activeCategory}):
                 </span>
-                {quickQuestions.map((q, idx) => (
+                {currentQuickQuestions.map((q, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => handleChatSubmit(undefined, q)}
                     disabled={isChatLoading}
-                    className="shrink-0 px-2.5 py-1 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-slate-600 hover:text-indigo-600 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                    className="shrink-0 px-3 py-1 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-800 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-50"
                   >
                     {q}
                   </button>
@@ -702,12 +759,12 @@ export default function Layout({
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder="Ask about Pakistani degrees, entry tests, jobs..."
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-indigo-400"
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-indigo-400 font-medium"
                 />
                 <button 
                   type="submit" 
                   disabled={!chatInput.trim() || isChatLoading} 
-                  className="p-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl cursor-pointer disabled:opacity-40 transition-all shadow-sm"
+                  className="p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-40 transition-all shadow-sm"
                   title="Send message"
                 >
                   <Send size={16} />

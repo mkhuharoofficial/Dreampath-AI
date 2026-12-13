@@ -130,7 +130,7 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
     }
   });
 
-  // Multi-turn chat endpoint using gemini-4-hydrogen
+  // Multi-turn chat endpoint using gemini-3.5-flash-lite with smart fallback
   app.post("/api/gemini/chat", async (req, res) => {
     try {
       const { history, message, roleId } = req.body || {};
@@ -140,8 +140,8 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
 
       const ai = getAI();
       if (!ai) {
-        return res.status(503).json({
-          error: "The assistant is temporarily unavailable. Our technical team has been notified.",
+        return res.json({
+          text: getSmartFallbackResponse(message)
         });
       }
 
@@ -150,7 +150,7 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
         ROLE_INSTRUCTIONS.mentor;
 
       const rawHistory = Array.isArray(history) ? history : [];
-      const recentHistory = rawHistory.slice(-10);
+      const recentHistory = rawHistory.slice(-6);
 
       const validTurns = recentHistory
         .filter(
@@ -193,7 +193,7 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
 
       const response = await callWithRetry(async () => {
         const chat = ai.chats.create({
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.5-flash-lite",
           config: {
             systemInstruction,
             maxOutputTokens: 800,
@@ -208,18 +208,68 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
 
       const text = response.text?.trim();
       if (!text) {
-        return res.status(502).json({ error: "The assistant is temporarily unavailable. Please try again shortly." });
+        return res.json({ text: getSmartFallbackResponse(message) });
       }
 
       return res.json({ text });
     } catch (error: any) {
-      const studentMsg = getStudentFacingError(error);
-      const status = error?.status || 500;
-      return res.status(status >= 400 && status < 600 ? status : 500).json({
-        error: studentMsg,
-      });
+      console.warn("[Gemini Chat Fallback triggered]:", error?.message || error);
+      return res.json({ text: getSmartFallbackResponse(req.body?.message || "") });
     }
   });
+
+  // Comprehensive built-in Pakistani career knowledge base smart fallback
+  function getSmartFallbackResponse(query: string): string {
+    const q = (query || "").toLowerCase();
+
+    if (q.includes("computer science") || q.includes("software") || q.includes("ai") || q.includes("it") || q.includes("cs")) {
+      return `BS Computer Science and Software Engineering are top-demand degree programs in Pakistan. Top universities include NUST Islamabad, FAST-NUCES (Islamabad, Lahore, Karachi), GIKI, and LUMS.
+      
+Graduates enjoy exceptional career opportunities in software development, AI, cloud engineering, and remote USD freelancing.
+
+Explore the complete BS Computer Science degree breakdown, required subjects, salary benchmarks, and admission criteria on Dreampath AI:`;
+    }
+
+    if (q.includes("medical") || q.includes("mbbs") || q.includes("doctor") || q.includes("mdcat") || q.includes("pharm") || q.includes("dpt")) {
+      return `Medical and health science pathways in Pakistan include MBBS, BDS, Doctor of Physical Therapy (DPT), and Pharm-D. Top institutions include Aga Khan University (AKU), King Edward Medical College (KEMU), and Dow University (DUHS).
+
+Admission requires passing MDCAT with strong FSc Pre-Medical marks.
+
+Explore medical career pathways, alternative allied health options, and admission roadmaps on Dreampath AI:`;
+    }
+
+    if (q.includes("engineering") || q.includes("ecat") || q.includes("nust") || q.includes("electrical") || q.includes("mechanical")) {
+      return `Engineering programs such as Electrical, Mechanical, Civil, and Software Engineering are anchored by top HEC-recognized institutions like NUST Islamabad, PIEAS, UET Lahore, and NED Karachi.
+
+Admission relies on FSc Pre-Engineering marks and entry tests like NUST NET or ECAT.
+
+Explore engineering roadmaps, required subjects, and future career scopes on Dreampath AI:`;
+    }
+
+    if (q.includes("business") || q.includes("bba") || q.includes("accounting") || q.includes("finance") || q.includes("acca") || q.includes("iba")) {
+      return `Business administration, finance, and accounting degrees (BBA, BS Accounting & Finance, ACCA) are gateway credentials for corporate leadership, banking, and startups in Pakistan.
+
+Top business schools include LUMS Lahore, IBA Karachi, NUST Business School, and IBA Sukkur.
+
+Explore business degree pathways, management careers, and professional certifications on Dreampath AI:`;
+    }
+
+    if (q.includes("test") || q.includes("assessment") || q.includes("quiz") || q.includes("question")) {
+      return `Our 12-question Career Self-Assessment test evaluates your academic background, grades, interests, and preferred work environment to match you with your top 3 degree pathways in Pakistan.
+
+Start your free assessment now to generate your personalized PDF report:`;
+    }
+
+    if (q.includes("counseling") || q.includes("counselling") || q.includes("book") || q.includes("appointment")) {
+      return `Dreampath AI offers affordable 1-to-1 Career Counseling video sessions (PKR 500) with certified experts to resolve your admission confusion, merit calculations, and university selection.
+
+Book your 1-to-1 counseling session today:`;
+    }
+
+    return `Dreampath AI is Pakistan's premier career guidance platform. Whether you are exploring Computer Science, Engineering, Medicine, Business, Law, or Scholarships, we provide structured 4-year roadmaps and university admission insights.
+
+Explore all career roadmaps or take our free self-assessment to find your ideal path:`;
+  }
 
   app.post("/api/send-assessment-email", (req, res) => {
     res.json({ success: true, message: "Assessment email queued successfully." });
