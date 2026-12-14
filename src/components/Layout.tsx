@@ -46,23 +46,51 @@ export type ChatCategory = 'Career Helper' | 'Universities' | 'Roadmaps' | 'Degr
 export const CATEGORY_QUICK_QUESTIONS: Record<ChatCategory, string[]> = {
   'Career Helper': [
     "Which degree suits me?",
-    "How does the 12-question test work?",
-    "1-to-1 Career Counseling"
+    "Take free assessment test",
+    "Career after FSc Pre-Medical",
+    "Career after FSc Pre-Engineering",
+    "Career after ICS",
+    "Career after I.Com / FA",
+    "High-scope careers in Pakistan",
+    "Scholarships for Pakistani students",
+    "Study abroad guidance",
+    "Book 1-to-1 counseling"
   ],
   'Universities': [
-    "Top CS universities in Pakistan",
-    "Top Medical & Engineering universities",
-    "How to calculate merit / CPN?"
+    "Top CS & AI universities",
+    "Top Medical universities",
+    "Top Engineering universities",
+    "Top Business universities",
+    "Best public universities",
+    "Best private universities",
+    "How CPN & merit works",
+    "MDCAT & NUMS guide",
+    "NET & ECAT guide",
+    "Universities in Sindh & Punjab"
   ],
   'Roadmaps': [
+    "Explore all 4 domains",
+    "Technology roadmaps",
+    "Engineering roadmaps",
+    "Medical roadmaps",
+    "Business roadmaps",
     "BS Computer Science roadmap",
     "BS Artificial Intelligence roadmap",
-    "Medical & Business roadmaps"
+    "MBBS & Medical roadmap",
+    "Engineering degrees roadmap",
+    "BBA & Finance roadmap"
   ],
   'Degrees': [
-    "Scope of BS Computer Science",
-    "Best degrees after FSc Pre-Medical",
-    "High-scope Business & Tech degrees"
+    "Compare all degree domains",
+    "Technology & IT degrees",
+    "Medical & Allied Health degrees",
+    "Engineering 4-year degrees",
+    "Business & Commerce degrees",
+    "BS CS vs BS AI",
+    "Alternatives to MBBS",
+    "Best 4-year BS degrees",
+    "Remote & freelance degrees",
+    "Low-fee degree options"
   ]
 };
 
@@ -588,13 +616,23 @@ export default function Layout({
           </motion.button>
 
           <motion.button
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             onClick={() => setIsChatOpen(!isChatOpen)}
-            className="flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-teal-600 text-white px-4.5 py-3 rounded-full shadow-xl shadow-indigo-600/25 transition-all cursor-pointer"
+            className="flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-teal-600 text-white px-4.5 py-3 rounded-full shadow-2xl shadow-indigo-600/30 transition-all cursor-pointer relative group"
+            title="Open Dreampath AI Assistant"
           >
-            <MessageSquare size={18} className="fill-white/20" />
-            <span className="font-black text-xs uppercase tracking-wider">Career Assistant</span>
+            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white">
+              <Bot size={20} className="animate-bounce" />
+            </div>
+            <div className="hidden sm:block text-left pr-1">
+              <div className="text-[10px] text-teal-200 font-extrabold uppercase tracking-wider">Dreampath AI</div>
+              <div className="text-xs font-black text-white">I am here for you 🚀</div>
+            </div>
+            <span className="absolute -top-2 -right-1 flex h-3 w-3">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500"></span>
+            </span>
           </motion.button>
         </div>
       </div>

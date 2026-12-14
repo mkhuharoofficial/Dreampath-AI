@@ -191,27 +191,47 @@ Give a concise, practical 2-sentence motivational career tip tailored for the 20
         normalizedHistory.pop();
       }
 
-      const response = await callWithRetry(async () => {
-        const chat = ai.chats.create({
-          model: "gemini-3.5-flash-lite",
-          config: {
-            systemInstruction,
-            maxOutputTokens: 800,
-          },
-          history: normalizedHistory,
+      let responseText = "";
+      try {
+        const response = await callWithRetry(async () => {
+          const chat = ai.chats.create({
+            model: "gemini-3.8-flash",
+            config: {
+              systemInstruction,
+              maxOutputTokens: 800,
+            },
+            history: normalizedHistory,
+          });
+          return await chat.sendMessage({ message: message.trim() });
         });
+        responseText = response.text?.trim() || "";
+      } catch (flashErr: any) {
+        console.warn("[gemini-3.8-flash error, retrying / falling back to gemini-3.5-flash-lite]:", flashErr?.message || flashErr);
+        // Wait 2 seconds before retry/fallback
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        try {
+          const responseLite = await callWithRetry(async () => {
+            const chatLite = ai.chats.create({
+              model: "gemini-3.5-flash-lite",
+              config: {
+                systemInstruction,
+                maxOutputTokens: 800,
+              },
+              history: normalizedHistory,
+            });
+            return await chatLite.sendMessage({ message: message.trim() });
+          });
+          responseText = responseLite.text?.trim() || "";
+        } catch (liteErr: any) {
+          console.warn("[gemini-3.5-flash-lite fallback failed, using built-in knowledge base]:", liteErr?.message || liteErr);
+        }
+      }
 
-        return await chat.sendMessage({
-          message: message.trim(),
-        });
-      });
-
-      const text = response.text?.trim();
-      if (!text) {
+      if (!responseText) {
         return res.json({ text: getSmartFallbackResponse(message) });
       }
 
-      return res.json({ text });
+      return res.json({ text: responseText });
     } catch (error: any) {
       console.warn("[Gemini Chat Fallback triggered]:", error?.message || error);
       return res.json({ text: getSmartFallbackResponse(req.body?.message || "") });
