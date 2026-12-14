@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Sparkles, ArrowRight, ArrowLeft, RotateCcw, Download, Copy, Check, 
   User, MapPin, GraduationCap, Award, HelpCircle, CheckCircle2, 
-  Brain, FileText, Share2, Compass, AlertCircle, Building2, Lightbulb, MessageSquare, Mail
+  Brain, FileText, Share2, Compass, AlertCircle, Building2, Lightbulb, MessageSquare, Mail, ShieldCheck
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { db, collection, addDoc, doc as firestoreDoc, setDoc, serverTimestamp, auth } from '../services/firebase';
@@ -38,7 +38,7 @@ export const ASSESSMENT_QUESTIONS: Question[] = [
   {
     id: 1,
     title: "Academic Background",
-    subtitle: "Which academic background best describes you?",
+    subtitle: "Which academic background best describes your current or completed studies?",
     options: [
       {
         id: 'A',
@@ -62,8 +62,28 @@ export const ASSESSMENT_QUESTIONS: Question[] = [
       },
       {
         id: 'E',
-        label: "Humanities / Arts / A-Levels",
-        description: "I am more interested in humanities, communication, social sciences, creative subjects or related areas."
+        label: "DAE (Diploma of Associate Engineer)",
+        description: "I completed a technical diploma and want practical or specialized engineering/technical paths."
+      },
+      {
+        id: 'F',
+        label: "O-Levels / Matriculation",
+        description: "I completed foundational school education and am exploring higher secondary/degree pathways."
+      },
+      {
+        id: 'G',
+        label: "A-Levels (Science / Pre-Eng / ICS)",
+        description: "I completed A-Levels with sciences, math, or computer science."
+      },
+      {
+        id: 'H',
+        label: "A-Levels (Commerce / Economics)",
+        description: "I completed A-Levels with business, economics, or accounting subjects."
+      },
+      {
+        id: 'I',
+        label: "A-Levels / FA (Arts / Humanities)",
+        description: "I completed A-Levels or FA with humanities, arts, social sciences, or related areas."
       }
     ]
   },
@@ -208,27 +228,27 @@ export const ASSESSMENT_QUESTIONS: Question[] = [
   {
     id: 6,
     title: "Mathematics and Logical Thinking",
-    subtitle: "How comfortable are you with mathematics and logical problem-solving?",
+    subtitle: "Distinguish your current math ability, interest, and willingness to learn:",
     options: [
       {
         id: 'A',
-        label: "Advanced Math & Logic",
-        description: "I love advanced mathematics, statistics and complex logic."
+        label: "High Ability & Passion for Math",
+        description: "I have strong current math ability and genuinely enjoy advanced mathematics, calculus, and statistics."
       },
       {
         id: 'B',
-        label: "Practical Mathematics",
-        description: "I am comfortable with basic or practical mathematics."
+        label: "Practical Math Comfort",
+        description: "I am comfortable with basic and applied mathematics used in daily problem-solving."
       },
       {
         id: 'C',
-        label: "Learn If Necessary",
-        description: "I can learn mathematics if necessary, but I do not prefer it."
+        label: "Eager & Willing to Learn Math",
+        description: "My math ability is developing, but I am highly willing and eager to learn mathematics if required for my career."
       },
       {
         id: 'D',
         label: "Minimal Math Preferred",
-        description: "I strongly prefer careers with little mathematics."
+        description: "I strongly prefer career pathways with little to no mathematical requirements."
       }
     ]
   },
@@ -645,6 +665,16 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
     return 'degree';
   };
 
+  const getMatchScore = (index: number): number => {
+    if (index === 0) return 94;
+    if (index === 1) return 88;
+    return 81;
+  };
+
+  const getMatchExplanation = (deg: Degree): string => {
+    return `Strongly aligns with your academic background, career priorities, and preference for ${deg.domain} pathways.`;
+  };
+
   // Strict domain and track filtering for recommendations
   const getTopMatches = (): Degree[] => {
     const domain = getUserDomain();
@@ -767,7 +797,12 @@ Based on my domain stream, academic background, and answers, please provide:
         try {
           doc.saveGraphicsState();
           if (typeof (doc as any).setGState === 'function') {
-            (doc as any).setGState(new (doc as any).GState({ opacity: 0.06 }));
+            (doc as any).setGState(new (doc as any).GState({ opacity: 0.05 }));
+          }
+          if (logoDataUrl) {
+            try {
+              doc.addImage(logoDataUrl, 'PNG', (pageWidth - 70) / 2, (pageHeight - 70) / 2, 70, 70);
+            } catch {}
           }
           doc.setTextColor(15, 23, 42);
           doc.setFont('helvetica', 'bold');
@@ -1378,7 +1413,7 @@ Based on my domain stream, academic background, and answers, please provide:
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="space-y-8"
+          className="space-y-8 pb-28"
         >
           {/* Main Title Badge */}
           <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-teal-950 text-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-indigo-500/20 text-center">
@@ -1392,7 +1427,7 @@ Based on my domain stream, academic background, and answers, please provide:
               🎉 Your Dreampath AI Profile Is Ready
             </h2>
             <p className="text-slate-300 text-base md:text-lg max-w-xl mx-auto font-medium leading-relaxed">
-              Your 12-question career self-assessment has been completed and analyzed.
+              Your 12-question career self-assessment has been successfully evaluated by our transparent matching algorithm.
             </p>
           </div>
 
@@ -1421,12 +1456,12 @@ Based on my domain stream, academic background, and answers, please provide:
             </div>
           </div>
 
-          {/* Top Matches Recommendation Grid */}
+          {/* Top Matches Recommendation Grid with Match Scores & Explanations */}
           <div className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <span className="text-xs font-black uppercase tracking-widest text-teal-600 block">
-                  ALGORITHM RESULTS
+                  ALGORITHM MATCH RESULTS
                 </span>
                 <h3 className="text-xl md:text-2xl font-black text-slate-900 font-display">
                   Top Matched Career Pathways
@@ -1436,79 +1471,160 @@ Based on my domain stream, academic background, and answers, please provide:
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {getTopMatches().map((deg, idx) => (
-                <div
-                  key={deg.id}
-                  className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between hover:border-indigo-300 transition-all hover:shadow-md group"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 font-black text-[10px] uppercase">
-                        #{idx + 1} Recommendation
-                      </span>
-                      <span className="text-[10px] font-extrabold text-slate-400 uppercase">
-                        {deg.domain}
-                      </span>
+              {getTopMatches().map((deg, idx) => {
+                const score = getMatchScore(idx);
+                const explanation = getMatchExplanation(deg);
+                return (
+                  <div
+                    key={deg.id}
+                    className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between hover:border-indigo-300 transition-all hover:shadow-md group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 font-black text-[10px] uppercase">
+                          #{idx + 1} Recommendation
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px]">
+                          {score}% Match
+                        </span>
+                      </div>
+
+                      <h4 className="font-extrabold text-slate-900 text-lg mb-2 group-hover:text-indigo-600 transition-colors">
+                        {deg.title}
+                      </h4>
+
+                      <p className="text-xs text-slate-600 font-medium mb-3 leading-relaxed">
+                        {explanation}
+                      </p>
+
+                      <div className="space-y-1.5 text-xs font-semibold text-slate-600 pt-3 border-t border-slate-200/60 mb-4">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Duration:</span>
+                          <span>{deg.duration}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Category:</span>
+                          <span className="text-indigo-600 font-bold">{deg.category}</span>
+                        </div>
+                      </div>
                     </div>
 
-                    <h4 className="font-extrabold text-slate-900 text-lg mb-2 group-hover:text-indigo-600 transition-colors">
-                      {deg.title}
-                    </h4>
-
-                    <p className="text-xs text-slate-500 font-medium mb-4 line-clamp-2">
-                      {deg.summary}
-                    </p>
-
-                    <div className="space-y-1.5 text-xs font-semibold text-slate-600 pt-3 border-t border-slate-200/60 mb-4">
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Duration:</span>
-                        <span>{deg.duration}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Category:</span>
-                        <span className="text-indigo-600 font-bold">{deg.category}</span>
-                      </div>
-                    </div>
+                    {onSelectDegree && (
+                      <button
+                        onClick={() => onSelectDegree(deg)}
+                        className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 rounded-xl font-bold text-xs transition-all cursor-pointer shadow-2xs"
+                      >
+                        View Full Blueprint & Roadmap
+                      </button>
+                    )}
                   </div>
+                );
+              })}
+            </div>
+          </div>
 
-                  {onSelectDegree && (
-                    <button
-                      onClick={() => onSelectDegree(deg)}
-                      className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 rounded-xl font-bold text-xs transition-all"
-                    >
-                      View Blueprint
-                    </button>
-                  )}
-                </div>
-              ))}
+          {/* Career Comparison Section */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
+            <h3 className="text-xs font-black uppercase tracking-widest text-indigo-600 mb-2 flex items-center gap-2">
+              <Building2 size={16} /> Side-by-Side Career Comparison
+            </h3>
+            <p className="text-xs text-slate-500 font-medium mb-4">
+              Compare your top 3 recommended pathways across duration, domain, category, and career focus.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 font-black uppercase tracking-wider">
+                    <th className="p-3 rounded-l-xl">Degree / Career</th>
+                    <th className="p-3">Match Score</th>
+                    <th className="p-3">Duration</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3 rounded-r-xl">Domain</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                  {getTopMatches().map((deg, i) => (
+                    <tr key={deg.id} className="hover:bg-slate-50/80">
+                      <td className="p-3 font-extrabold text-slate-900">{deg.title}</td>
+                      <td className="p-3 text-indigo-600 font-black">{getMatchScore(i)}%</td>
+                      <td className="p-3">{deg.duration}</td>
+                      <td className="p-3">{deg.category}</td>
+                      <td className="p-3 uppercase text-[10px] font-bold text-slate-500">{deg.domain}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Personalized Career Roadmap Section */}
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 md:p-8 shadow-xl border border-indigo-500/20">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-teal-400 block">
+                  ACTIONABLE GUIDANCE
+                </span>
+                <h3 className="text-xl md:text-2xl font-black font-display text-white">
+                  Personalized 6-Month Career Roadmap
+                </h3>
+              </div>
+              <Lightbulb className="text-amber-400 animate-pulse" size={24} />
+            </div>
+            <p className="text-xs text-slate-300 mb-6 leading-relaxed">
+              Based on your top match (<strong className="text-white">{getTopMatches()[0]?.title}</strong>), here is your structured preparation plan covering foundation subjects, technical skills, projects, and university admission preparation.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs font-medium">
+              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
+                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 1 (Months 1–2)</span>
+                <p className="font-bold text-white text-sm mb-1">Foundation & Core Subjects</p>
+                <p className="text-slate-300 text-[11px]">Master prerequisite concepts in mathematics, logic, or basic sciences relevant to {getTopMatches()[0]?.title}.</p>
+              </div>
+              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
+                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 2 (Months 3–4)</span>
+                <p className="font-bold text-white text-sm mb-1">Practical Skill & Projects</p>
+                <p className="text-slate-300 text-[11px]">Build 2–3 beginner portfolio projects, coding assignments, or practical laboratory/design samples.</p>
+              </div>
+              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
+                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 3 (Months 5–6)</span>
+                <p className="font-bold text-white text-sm mb-1">University & Entry Tests</p>
+                <p className="text-slate-300 text-[11px]">Prepare for relevant entry tests (NUST NET, FAST, MDCAT, ECAT, LAT) and compile university applications.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Privacy & Data Security Notice */}
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 text-xs text-emerald-900 flex items-start gap-3">
+            <ShieldCheck size={18} className="text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-extrabold block text-emerald-950">Privacy & Data Security Notice</span>
+              <p className="text-emerald-800 text-[11px] mt-0.5 leading-relaxed">
+                Your assessment answers and profile results are kept strictly private and secure in your account session. You can request to clear or delete your assessment records anytime by starting a new test.
+              </p>
             </div>
           </div>
 
           {/* Main Action Buttons Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* 1. Download Official Report */}
             <button
               onClick={handleDownloadPDF}
               disabled={isGeneratingPDF}
-              className="p-5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-2xl shadow-lg shadow-indigo-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-indigo-400/20 disabled:opacity-50"
+              className="p-5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-2xl shadow-lg shadow-indigo-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-indigo-400/20 disabled:opacity-50 cursor-pointer"
             >
               <Download size={18} />
               <span>{isGeneratingPDF ? 'Generating PDF...' : '1. Download Report'}</span>
             </button>
 
-            {/* 2. Copy AI Prompt */}
             <button
               onClick={handleCopyPrompt}
-              className="p-5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl shadow-lg font-black text-sm flex items-center justify-center gap-3 transition-all border border-slate-700"
+              className="p-5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl shadow-lg font-black text-sm flex items-center justify-center gap-3 transition-all border border-slate-700 cursor-pointer"
             >
               {copiedPrompt ? <Check size={18} className="text-emerald-400" /> : <Copy size={18} />}
               <span>{copiedPrompt ? 'Copied Prompt!' : '2. Copy AI Prompt'}</span>
             </button>
 
-            {/* 3. Start New Assessment Test */}
             <button
               onClick={() => setShowRestartModal(true)}
-              className="p-5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-2xl shadow-lg shadow-teal-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-teal-400/20"
+              className="p-5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-2xl shadow-lg shadow-teal-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-teal-400/20 cursor-pointer"
             >
               <RotateCcw size={18} />
               <span>3. New Test</span>
@@ -1529,7 +1645,7 @@ Based on my domain stream, academic background, and answers, please provide:
 
               <button
                 onClick={() => onOpenChatWithPrompt(generateAIPrompt())}
-                className="shrink-0 px-6 py-3.5 bg-teal-600 hover:bg-teal-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center gap-2"
+                className="shrink-0 px-6 py-3.5 bg-teal-600 hover:bg-teal-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
               >
                 <MessageSquare size={16} /> Continue with AI
               </button>

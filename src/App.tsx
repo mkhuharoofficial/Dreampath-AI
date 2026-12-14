@@ -256,12 +256,6 @@ export default function App() {
   };
 
   const handleOpenAssessment = () => {
-    if (!user) {
-      setAuthModalPrompt("Please Sign In / Log In to continue.");
-      setAuthRedirectTarget('assessment');
-      setIsAuthModalOpen(true);
-      return;
-    }
     setActiveBlogSlug(null);
     setScreen('assessment');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -269,12 +263,6 @@ export default function App() {
   };
 
   const handleNavigate = (targetScreen: ScreenState) => {
-    if (targetScreen === 'appointment' && !user) {
-      setAuthModalPrompt("Please Sign Up / Log In to proceed.");
-      setAuthRedirectTarget('appointment');
-      setIsAuthModalOpen(true);
-      return;
-    }
     setActiveBlogSlug(null);
     setScreen(targetScreen);
     window.scrollTo({ top: 0, behavior: 'smooth' });

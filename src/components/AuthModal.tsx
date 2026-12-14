@@ -575,6 +575,17 @@ export default function AuthModal({ isOpen, onClose, onSuccessLogin, initialProm
                   </svg>
                   <span>Continue with Google</span>
                 </button>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full py-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-black text-xs uppercase tracking-wider rounded-2xl border border-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  >
+                    <span>Continue as Guest / Skip Login</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
               </form>
             </>
           )}

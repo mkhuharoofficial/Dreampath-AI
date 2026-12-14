@@ -186,14 +186,8 @@ export default function BookAppointment({
     setError('');
 
     const currentAuthUser = auth.currentUser;
-    const resolvedUserId = currentAuthUser?.uid || user?.uid || '';
-    const resolvedEmail = currentAuthUser?.email || user?.email || email;
-
-    if (!resolvedUserId) {
-      setError('You must be signed in to submit a 1-to-1 Career Counseling session. Please sign in or create an account.');
-      if (onOpenAuthModal) onOpenAuthModal();
-      return;
-    }
+    const resolvedUserId = currentAuthUser?.uid || user?.uid || `guest_${Date.now()}`;
+    const resolvedEmail = currentAuthUser?.email || user?.email || email || 'guest@dreampath.ai';
 
     if (!fullName.trim() || !resolvedEmail.trim() || !phone.trim() || !city.trim()) {
       setError('Please fill in all mandatory contact information (Name, Email, WhatsApp, City).');

@@ -37,10 +37,10 @@ export const LogoImage: React.FC<LogoImageProps> = ({
         className="inline-flex items-center gap-2 font-display font-black text-slate-900 tracking-tight select-none"
         style={{ maxHeight: '50px', ...style }}
       >
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-teal-500 to-emerald-400 flex items-center justify-center text-white shadow-md">
-          <Compass className="w-5 h-5 animate-spin-slow" />
+        <div className="w-8 h-8 rounded-lg bg-slate-900 text-orange-500 flex items-center justify-center font-black text-xs shadow-md">
+          DP
         </div>
-        <span className="text-xl bg-gradient-to-r from-indigo-600 to-teal-600 bg-clip-text text-transparent">
+        <span className="text-xl bg-gradient-to-r from-slate-900 via-indigo-900 to-orange-600 bg-clip-text text-transparent">
           {fallbackText}
         </span>
       </div>

@@ -30,10 +30,18 @@ export const generate2026RoadmapsPDF = async (): Promise<void> => {
 
   // Header & Footer helper
   const addHeaderFooter = (pageNum: number, pageTitle: string = 'Dreampath AI 2026 Career Roadmaps') => {
-    // Watermark (subtle readable opacity)
+    // Watermark (subtle readable opacity with logo and text)
     try {
       doc.saveGraphicsState();
-      doc.setTextColor(241, 245, 249); // slate-100
+      if (typeof (doc as any).setGState === 'function') {
+        (doc as any).setGState(new (doc as any).GState({ opacity: 0.05 }));
+      }
+      if (logoDataUrl) {
+        try {
+          doc.addImage(logoDataUrl, 'PNG', (pageWidth - 70) / 2, (pageHeight - 70) / 2, 70, 70);
+        } catch {}
+      }
+      doc.setTextColor(226, 232, 240); // slate-200
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(38);
       doc.text('DREAMPATH AI', pageWidth / 2, pageHeight / 2, {
