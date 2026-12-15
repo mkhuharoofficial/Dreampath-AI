@@ -10,6 +10,7 @@ import BookAppointment from './components/BookAppointment';
 import AdminDashboard from './components/AdminDashboard';
 import AuthModal from './components/AuthModal';
 import AuthPage from './components/AuthPage';
+import InfoPages from './components/InfoPages';
 import Layout from './components/Layout';
 import { Degree } from './types';
 import { DEGREES } from './data';
@@ -26,7 +27,13 @@ export type ScreenState =
   | 'blog' 
   | 'appointment' 
   | 'admin'
-  | 'auth';
+  | 'auth'
+  | 'about'
+  | 'privacy'
+  | 'terms'
+  | 'disclaimer'
+  | 'contact'
+  | 'founder';
 
 export default function App() {
   const ADMIN_UID = "qwUnad3ZkZhqb2DQu8RnbSVsv3X2";
@@ -158,6 +165,14 @@ export default function App() {
         setScreen('bridge');
         return;
       }
+      if (['#about', '#privacy', '#terms', '#disclaimer', '#contact', '#founder'].includes(hash) || 
+          ['/about', '/privacy', '/terms', '/disclaimer', '/contact', '/founder'].includes(pathname)) {
+        setActiveBlogSlug(null);
+        const pageName = (hash.replace('#', '') || pathname.replace('/', '')) as ScreenState;
+        setScreen(pageName);
+        return;
+      }
+
       if (hash === '#landing') {
         setActiveBlogSlug(null);
         setScreen('landing');
@@ -415,6 +430,14 @@ export default function App() {
               handleNavigate('dashboard');
             }}
             onNavigateToHome={() => handleNavigate('landing')}
+          />
+        )}
+
+        {['about', 'privacy', 'terms', 'disclaimer', 'contact', 'founder'].includes(screen) && (
+          <InfoPages 
+            page={screen as any} 
+            onNavigate={handleNavigate} 
+            onOpenAssessment={handleOpenAssessment} 
           />
         )}
 

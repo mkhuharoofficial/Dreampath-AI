@@ -33,7 +33,7 @@ interface LayoutProps {
   selectedDegree?: Degree | null;
   favoriteIds?: string[];
   onOpenAssessment: () => void;
-  onNavigate: (screen: 'landing' | 'bridge' | 'dashboard' | 'degree' | 'guide' | 'assessment' | 'blog' | 'appointment' | 'admin' | 'auth') => void;
+  onNavigate: (screen: 'landing' | 'bridge' | 'dashboard' | 'degree' | 'guide' | 'assessment' | 'blog' | 'appointment' | 'admin' | 'auth' | 'about' | 'privacy' | 'terms' | 'disclaimer' | 'contact' | 'founder') => void;
   onOpenAuthModal: () => void;
   onLogout?: () => void;
   user: { uid?: string; name: string; email: string; phone?: string; city?: string } | null;
@@ -815,7 +815,8 @@ export default function Layout({
 
       {/* Complete Footer */}
       <footer className="w-full py-12 px-6 bg-slate-900 text-white border-t border-slate-800 mt-auto">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-8">
+          {/* Column 1 — About */}
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <LogoImage className="h-14 md:h-16 w-auto object-contain brightness-110" />
@@ -823,26 +824,49 @@ export default function Layout({
             <p className="text-slate-400 text-xs leading-relaxed">
               Dreampath AI is Pakistan's premier AI-powered career guidance platform for matric, FSc, ICS, and university students.
             </p>
+            <button 
+              onClick={() => { onNavigate('about'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              className="text-xs font-bold text-teal-400 hover:text-teal-300 underline cursor-pointer"
+            >
+              About Dreampath AI &rarr;
+            </button>
           </div>
 
+          {/* Column 2 — Quick Navigation */}
           <div>
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-teal-400 mb-3">Quick Navigation</h4>
             <ul className="space-y-2 text-xs text-slate-300 font-medium">
-              <li><button onClick={() => onNavigate('landing')} className="hover:text-white cursor-pointer">Home</button></li>
-              <li><button onClick={() => onNavigate('bridge')} className="hover:text-white cursor-pointer">Career Roadmaps</button></li>
-              <li><button onClick={() => onNavigate('blog')} className="hover:text-white cursor-pointer">Blog / Articles</button></li>
-              <li><button onClick={onOpenAssessment} className="hover:text-white cursor-pointer">Self-Assessment</button></li>
+              <li><button onClick={() => { onNavigate('landing'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Home</button></li>
+              <li><button onClick={() => { onNavigate('bridge'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Career Roadmaps</button></li>
+              <li><button onClick={() => { onNavigate('blog'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Blog / Articles</button></li>
+              <li><button onClick={() => { onOpenAssessment(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Free Self-Assessment</button></li>
             </ul>
           </div>
 
+          {/* Column 3 — Services */}
           <div>
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-teal-400 mb-3">Services</h4>
             <ul className="space-y-2 text-xs text-slate-300 font-medium">
-              <li><button onClick={() => onNavigate('appointment')} className="hover:text-white cursor-pointer">1-to-1 Career Counseling</button></li>
+              <li><button onClick={() => { onNavigate('appointment'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">1-to-1 Career Counseling</button></li>
+              <li><button onClick={() => { onNavigate('landing'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">AI Career Assistant</button></li>
+              <li><button onClick={() => { onNavigate('dashboard'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">University Information</button></li>
               <li><button onClick={handleDownloadRoadmaps} className="hover:text-white cursor-pointer">Download 2026 Roadmaps PDF</button></li>
             </ul>
           </div>
 
+          {/* Column 4 — Information */}
+          <div>
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-teal-400 mb-3">Information</h4>
+            <ul className="space-y-2 text-xs text-slate-300 font-medium">
+              <li><button onClick={() => { onNavigate('privacy'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Privacy Policy</button></li>
+              <li><button onClick={() => { onNavigate('terms'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Terms and Conditions</button></li>
+              <li><button onClick={() => { onNavigate('disclaimer'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Disclaimer</button></li>
+              <li><button onClick={() => { onNavigate('contact'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Contact Us</button></li>
+              <li><button onClick={() => { onNavigate('founder'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="hover:text-white cursor-pointer">Founder</button></li>
+            </ul>
+          </div>
+
+          {/* Column 5 — Follow & Connect */}
           <div>
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-teal-400 mb-3">Follow & Connect</h4>
             <p className="text-xs text-slate-400 mb-3">Join our community for daily admission alerts & career guidance:</p>
@@ -865,7 +889,7 @@ export default function Layout({
             </div>
             <div className="mt-4 pt-3 border-t border-slate-800">
               <p className="text-xs text-slate-400">Founder: <span className="text-white font-bold">Muhammad Khan Khuharo</span></p>
-              <p className="text-[11px] text-slate-500 mt-2 font-mono">© 2026 Dreampath AI. All Rights Reserved.</p>
+              <p className="text-[11px] text-slate-500 mt-2 font-mono">© {new Date().getFullYear()} Dreampath AI. All Rights Reserved.</p>
             </div>
           </div>
         </div>
