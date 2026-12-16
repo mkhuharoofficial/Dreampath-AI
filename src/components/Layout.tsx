@@ -9,10 +9,19 @@ import {
   getAISuggestion, 
   streamChatWithMentor,
   ChatMessage,
-  ChatMode
+  ChatMode,
+  ChatServiceError,
+  SAFE_CHAT_MESSAGES
 } from '../services/geminiService';
+import {
+  CHAT_CATEGORIES,
+  CATEGORY_QUICK_QUESTIONS,
+  ChatCategory,
+  ChatResourceCard,
+  getPreparedCareerGuidance,
+  matchVerifiedResourcesForExchange
+} from '../data/chatbotKnowledgeBase';
 import { Degree } from '../types';
-import { DEGREES } from '../data';
 import { buildStudentCareerContext } from '../utils/studentContextHelper';
 import { generate2026RoadmapsPDF } from '../utils/roadmapPdfGenerator';
 import { LogoImage } from './LogoImage';
@@ -41,59 +50,6 @@ interface LayoutProps {
   onClearChatPrompt?: () => void;
 }
 
-export type ChatCategory = 'Career Helper' | 'Universities' | 'Roadmaps' | 'Degrees';
-
-export const CATEGORY_QUICK_QUESTIONS: Record<ChatCategory, string[]> = {
-  'Career Helper': [
-    "Which degree suits me?",
-    "Take free assessment test",
-    "Career after FSc Pre-Medical",
-    "Career after FSc Pre-Engineering",
-    "Career after ICS",
-    "Career after I.Com / FA",
-    "High-scope careers in Pakistan",
-    "Scholarships for Pakistani students",
-    "Study abroad guidance",
-    "Book 1-to-1 counseling"
-  ],
-  'Universities': [
-    "Top CS & AI universities",
-    "Top Medical universities",
-    "Top Engineering universities",
-    "Top Business universities",
-    "Best public universities",
-    "Best private universities",
-    "How CPN & merit works",
-    "MDCAT & NUMS guide",
-    "NET & ECAT guide",
-    "Universities in Sindh & Punjab"
-  ],
-  'Roadmaps': [
-    "Explore all 4 domains",
-    "Technology roadmaps",
-    "Engineering roadmaps",
-    "Medical roadmaps",
-    "Business roadmaps",
-    "BS Computer Science roadmap",
-    "BS Artificial Intelligence roadmap",
-    "MBBS & Medical roadmap",
-    "Engineering degrees roadmap",
-    "BBA & Finance roadmap"
-  ],
-  'Degrees': [
-    "Compare all degree domains",
-    "Technology & IT degrees",
-    "Medical & Allied Health degrees",
-    "Engineering 4-year degrees",
-    "Business & Commerce degrees",
-    "BS CS vs BS AI",
-    "Alternatives to MBBS",
-    "Best 4-year BS degrees",
-    "Remote & freelance degrees",
-    "Low-fee degree options"
-  ]
-};
-
 export default function Layout({ 
   children, 
   currentContext, 
@@ -119,22 +75,56 @@ export default function Layout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   
   const INITIAL_GREETING: ChatMessage = {
+    id: 'greeting-1',
     role: 'model',
-    content: "Assalam-o-Alaikum! I'm your **Dreampath AI Career Assistant**. Ask me anything about Pakistani universities, entry tests (MDCAT, NET, ECAT, LAT), degree roadmaps, scholarships, or career prospects!"
+    source: 'prepared',
+    content:
+      "Assalam-o-Alaikum! I'm your **Dreampath AI Assistant**. Pick any category above or ask about Pakistani degrees, universities, entry tests (MDCAT, NUST NET, ECAT), scholarships, or 4-year career roadmaps!",
+    resources: getPreparedCareerGuidance('which degree suits me?').resources,
   };
 
   const [chatInput, setChatInput] = useState('');
-  const [chatMode] = useState<ChatMode>('balanced');
+  const [chatMode] = useState<ChatMode>('fast');
   const [activeCategory, setActiveCategory] = useState<ChatCategory>('Career Helper');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([INITIAL_GREETING]);
   const [isChatLoading, setIsChatLoading] = useState(false);
-  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [isOnlineMode, setIsOnlineMode] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
+  const [isPreparedBannerVisible, setIsPreparedBannerVisible] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+
+  // Synchronous mutex guards against double-submissions, rapid clicks, and StrictMode duplicates
+  const isSubmittingRef = useRef(false);
+  const lastExternalPromptRef = useRef<string | null>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (chatPromptToTrigger) {
+    const handleOnline = () => {
+      setIsOnlineMode(true);
+      setIsPreparedBannerVisible(false);
+    };
+    const handleOffline = () => {
+      setIsOnlineMode(false);
+      setIsPreparedBannerVisible(true);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (chatPromptToTrigger && lastExternalPromptRef.current !== chatPromptToTrigger) {
+      lastExternalPromptRef.current = chatPromptToTrigger;
       setIsChatOpen(true);
-      handleChatSubmit(undefined, chatPromptToTrigger);
+      void submitChatQuery(chatPromptToTrigger);
       if (onClearChatPrompt) onClearChatPrompt();
+    } else if (!chatPromptToTrigger) {
+      lastExternalPromptRef.current = null;
     }
   }, [chatPromptToTrigger]);
   
@@ -167,89 +157,226 @@ export default function Layout({
       const studentCtx = getLiveStudentContext();
       const tip = await getAISuggestion(currentContext, studentCtx);
       setSuggestion(tip);
-    } catch (err: any) {
-      setSuggestion(err?.message || 'Unable to load AI insight right now. Please try again.');
+    } catch {
+      // Safe Career Guidance tip fallback without displaying any error or technical message
+      setSuggestion(
+        "Shortlist 2–3 HEC-recognized Pakistani universities that fit your marks, start entry-test MCQ practice early, and take Dreampath AI's free 12-question assessment to verify your strongest match."
+      );
     } finally {
       setIsSuggestLoading(false);
     }
   };
 
   const handleResetChat = () => {
-    if (isChatLoading) return;
+    if (isChatLoading || isSubmittingRef.current) return;
     setChatMessages([INITIAL_GREETING]);
-    setLastFailedPrompt(null);
+    setIsPreparedBannerVisible(!isOnlineMode);
   };
 
-  const handleChatSubmit = async (e?: React.FormEvent, customMsg?: string) => {
-    if (e) e.preventDefault();
-    const messageToSend = (customMsg || chatInput).trim();
-    if (!messageToSend || isChatLoading) return;
+  const submitChatQuery = async (
+    rawQuery: string,
+    options?: { retryTargetMessageId?: string }
+  ) => {
+    const messageToSend = rawQuery.trim();
+    if (!messageToSend || isSubmittingRef.current) return;
 
-    if (!customMsg) setChatInput('');
-    setLastFailedPrompt(null);
-
-    const historyForRequest = chatMessages.filter(m => !m.isError);
-    const userMsg: ChatMessage = { role: 'user', content: messageToSend };
-    const placeholderModelMsg: ChatMessage = { role: 'model', content: '' };
-
-    setChatMessages([...historyForRequest, userMsg, placeholderModelMsg]);
+    isSubmittingRef.current = true;
+    if (!options?.retryTargetMessageId) {
+      setChatInput('');
+    }
     setIsChatLoading(true);
 
+    const requestHistory = chatMessages
+      .filter((m) => !m.isError && m.id !== options?.retryTargetMessageId)
+      .slice(-6);
+
+    const modelMsgId = options?.retryTargetMessageId || `model-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    if (options?.retryTargetMessageId) {
+      // In-place retry: update ONLY the failed assistant bubble without appending a duplicate user message
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          m.id === options.retryTargetMessageId
+            ? {
+                ...m,
+                content: '',
+                isError: false,
+                notice: undefined,
+                errorCode: undefined,
+                retryPrompt: undefined,
+                resources: undefined,
+              }
+            : m
+        )
+      );
+    } else {
+      const userMsgId = `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const userMsg: ChatMessage = { id: userMsgId, role: 'user', content: messageToSend };
+      const placeholderModelMsg: ChatMessage = {
+        id: modelMsgId,
+        role: 'model',
+        content: '',
+        source: isOnlineMode ? 'online' : 'prepared',
+      };
+      setChatMessages((prev) => [...prev, userMsg, placeholderModelMsg]);
+    }
+
+    // Direct local Career Help path when offline (skips failing network API call cleanly)
+    const browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (browserOffline || (!isOnlineMode && !options?.retryTargetMessageId)) {
+      const prepared = getPreparedCareerGuidance(messageToSend);
+      setIsPreparedBannerVisible(true);
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          m.id === modelMsgId
+            ? {
+                ...m,
+                content: prepared.answer,
+                source: 'prepared',
+                notice: SAFE_CHAT_MESSAGES.PREPARED_MODE,
+                resources: prepared.resources,
+                isError: false,
+                retryPrompt: messageToSend,
+              }
+            : m
+        )
+      );
+      setIsChatLoading(false);
+      isSubmittingRef.current = false;
+      return;
+    }
+
+    let streamedText = '';
     try {
       const studentCtx = getLiveStudentContext();
       await streamChatWithMentor(
-        historyForRequest,
+        requestHistory,
         messageToSend,
         (chunkText) => {
-          setChatMessages(prev => {
-            const updated = [...prev];
-            const lastIdx = updated.length - 1;
-            if (lastIdx >= 0 && updated[lastIdx].role === 'model' && !updated[lastIdx].isError) {
-              updated[lastIdx] = {
-                ...updated[lastIdx],
-                content: updated[lastIdx].content + chunkText,
-              };
-            }
-            return updated;
-          });
+          streamedText += chunkText;
+          setChatMessages((prev) =>
+            prev.map((m) =>
+              m.id === modelMsgId ? { ...m, content: streamedText, source: 'online', isError: false } : m
+            )
+          );
         },
         { context: currentContext, userContext: studentCtx, mode: chatMode }
       );
+
+      setIsOnlineMode(true);
+      setIsPreparedBannerVisible(false);
+      const matchedResources = matchVerifiedResourcesForExchange(messageToSend, streamedText);
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          m.id === modelMsgId
+            ? {
+                ...m,
+                source: 'online',
+                resources: matchedResources,
+                retryPrompt: undefined,
+                notice: undefined,
+              }
+            : m
+        )
+      );
     } catch (err: any) {
-      console.error('Gemini chat error:', err);
-      const errMsg = err?.message || 'Unable to get a response right now. Please try again.';
-      setLastFailedPrompt(messageToSend);
-      setChatMessages(prev => {
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        if (lastIdx >= 0 && updated[lastIdx].role === 'model' && !updated[lastIdx].content) {
-          updated[lastIdx] = { role: 'model', content: errMsg, isError: true };
-          return updated;
-        }
-        return [...updated, { role: 'model', content: errMsg, isError: true }];
-      });
+      // Never display technical/network errors or status codes.
+      // Gracefully surface a calm guidance notice + in-place retry + prepared Pakistani career answer + resources!
+      const isHighDemand =
+        err instanceof ChatServiceError && err.errorCode === 'HIGH_DEMAND';
+      const safeNotice = isHighDemand
+        ? SAFE_CHAT_MESSAGES.HIGH_DEMAND
+        : SAFE_CHAT_MESSAGES.CONNECTION;
+
+      if (!isHighDemand) {
+        setIsOnlineMode(false);
+      }
+      setIsPreparedBannerVisible(true);
+
+      const preparedFallback = getPreparedCareerGuidance(messageToSend);
+      setChatMessages((prev) =>
+        prev.map((m) =>
+          m.id === modelMsgId
+            ? {
+                ...m,
+                content: preparedFallback.answer,
+                source: 'prepared',
+                isError: false,
+                notice: safeNotice,
+                errorCode: isHighDemand ? 'HIGH_DEMAND' : 'CONNECTION',
+                retryPrompt: messageToSend,
+                resources: preparedFallback.resources,
+              }
+            : m
+        )
+      );
     } finally {
       setIsChatLoading(false);
+      isSubmittingRef.current = false;
     }
   };
 
-  const handleActionClick = (actionType: string, degreeId?: string) => {
-    if (actionType === 'assessment') {
-      setIsChatOpen(false);
+  const handleChatSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!chatInput.trim() || isSubmittingRef.current) return;
+    void submitChatQuery(chatInput);
+  };
+
+  const handleQuickQuestionClick = (question: string) => {
+    if (isSubmittingRef.current) return;
+    void submitChatQuery(question);
+  };
+
+  const handleRetryAssistantMessage = (msg: ChatMessage) => {
+    if (!msg.retryPrompt || !msg.id || isSubmittingRef.current) return;
+    setIsOnlineMode(true);
+    void submitChatQuery(msg.retryPrompt, { retryTargetMessageId: msg.id });
+  };
+
+  const handleResourceNavigation = (card: ChatResourceCard) => {
+    setIsChatOpen(false);
+    if (card.type === 'assessment') {
       onOpenAssessment();
-    } else if (actionType === 'bridge') {
-      setIsChatOpen(false);
+      return;
+    }
+    if (card.type === 'roadmaps') {
       onNavigate('bridge');
-    } else if (actionType === 'degree' && degreeId) {
-      const found = DEGREES.find(d => d.id === degreeId);
-      if (found) {
-        setIsChatOpen(false);
-        // Navigate to degree blueprint
-        window.location.hash = `#degree=${found.id}`;
-      } else {
-        setIsChatOpen(false);
-        onNavigate('bridge');
-      }
+      return;
+    }
+    if (card.type === 'dashboard') {
+      onNavigate('dashboard');
+      return;
+    }
+    if (card.type === 'appointment') {
+      onNavigate('appointment');
+      return;
+    }
+    if (card.type === 'degree' && card.degreeId) {
+      window.location.hash = `#degree=${card.degreeId}`;
+      return;
+    }
+    if (card.type === 'blog' && card.blogSlug) {
+      window.history.pushState(null, '', `/blog/${card.blogSlug}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
+    onNavigate('bridge');
+  };
+
+  const renderResourceIcon = (type: ChatResourceCard['type']) => {
+    switch (type) {
+      case 'assessment':
+        return <CheckCircle2 size={14} className="text-indigo-600 shrink-0" />;
+      case 'roadmaps':
+        return <Compass size={14} className="text-teal-600 shrink-0" />;
+      case 'degree':
+        return <GraduationCap size={14} className="text-indigo-600 shrink-0" />;
+      case 'blog':
+        return <BookOpen size={14} className="text-purple-600 shrink-0" />;
+      case 'appointment':
+        return <Calendar size={14} className="text-emerald-600 shrink-0" />;
+      default:
+        return <Compass size={14} className="text-indigo-600 shrink-0" />;
     }
   };
 
@@ -266,35 +393,53 @@ export default function Layout({
     });
   };
 
-  const renderFormattedMessage = (content: string, isUser: boolean) => {
-    if (isUser) {
-      return <span className="whitespace-pre-line">{content}</span>;
+  const renderFormattedMessage = (msg: ChatMessage) => {
+    if (msg.role === 'user') {
+      return <span className="whitespace-pre-line break-words">{msg.content}</span>;
     }
 
-    const lower = content.toLowerCase();
-    let matchedDegreeId = 'computer-science';
-    let matchedDegreeTitle = 'BS Computer Science';
+    const lines = msg.content.split('\n');
+    const resources = msg.resources && msg.resources.length > 0
+      ? msg.resources
+      : matchVerifiedResourcesForExchange('', msg.content);
 
-    if (lower.includes('artificial intelligence') || lower.includes('ai') || lower.includes('data science')) {
-      matchedDegreeId = 'artificial-intelligence';
-      matchedDegreeTitle = 'BS Artificial Intelligence';
-    } else if (lower.includes('software engineering') || lower.includes('software')) {
-      matchedDegreeId = 'software-engineering';
-      matchedDegreeTitle = 'Software Engineering';
-    } else if (lower.includes('mbbs') || lower.includes('medical') || lower.includes('doctor')) {
-      matchedDegreeId = 'mbbs';
-      matchedDegreeTitle = 'MBBS / Medical';
-    } else if (lower.includes('engineering') || lower.includes('civil') || lower.includes('electrical')) {
-      matchedDegreeId = 'electrical-engineering';
-      matchedDegreeTitle = 'Electrical Engineering';
-    } else if (lower.includes('business') || lower.includes('bba') || lower.includes('finance') || lower.includes('acca')) {
-      matchedDegreeId = 'bba';
-      matchedDegreeTitle = 'BBA / Business';
-    }
-
-    const lines = content.split('\n');
     return (
-      <div className="space-y-2">
+      <div className="space-y-2 break-words">
+        {/* Source Clarity Tag */}
+        <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-100">
+          <span
+            className={`inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider ${
+              msg.source === 'online' ? 'text-teal-600' : 'text-indigo-600'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                msg.source === 'online' ? 'bg-teal-500' : 'bg-indigo-500'
+              }`}
+            />
+            {msg.source === 'online' ? 'Online AI' : 'Dreampath Career Help'}
+          </span>
+        </div>
+
+        {/* Calm Connection / High Demand / Prepared Help Notice Banner */}
+        {msg.notice && (
+          <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-200/80 text-amber-900 text-[11px] leading-snug space-y-1.5">
+            <p className="font-semibold">{msg.notice}</p>
+            {msg.retryPrompt && (
+              <button
+                type="button"
+                onClick={() => handleRetryAssistantMessage(msg)}
+                disabled={isChatLoading}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[10px] font-black transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw size={10} />
+                <span>Try Online AI Again</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Formatted Answer Body */}
         {lines.map((rawLine, idx) => {
           const line = rawLine.trimEnd();
           if (!line.trim()) {
@@ -303,7 +448,7 @@ export default function Layout({
           if (line.startsWith('### ') || line.startsWith('## ') || line.startsWith('# ')) {
             const headingText = line.replace(/^#{1,3}\s+/, '');
             return (
-              <p key={idx} className="font-extrabold text-indigo-700 text-xs pt-1">
+              <p key={idx} className="font-extrabold text-indigo-800 text-[12px] pt-1">
                 {renderInlineFormatting(headingText)}
               </p>
             );
@@ -311,53 +456,58 @@ export default function Layout({
           const bulletMatch = line.match(/^[\-\*•]\s+(.*)$/);
           if (bulletMatch) {
             return (
-              <div key={idx} className="flex items-start gap-1.5 pl-1">
-                <span className="text-teal-600 font-black mt-0.5">•</span>
-                <span className="flex-1">{renderInlineFormatting(bulletMatch[1])}</span>
+              <div key={idx} className="flex items-start gap-1.5 pl-0.5">
+                <span className="text-teal-600 font-black mt-0.5 shrink-0">•</span>
+                <span className="flex-1 min-w-0">{renderInlineFormatting(bulletMatch[1])}</span>
               </div>
             );
           }
           const numberedMatch = line.match(/^(\d+[\.\)])\s+(.*)$/);
           if (numberedMatch) {
             return (
-              <div key={idx} className="flex items-start gap-1.5 pl-1">
+              <div key={idx} className="flex items-start gap-1.5 pl-0.5">
                 <span className="text-indigo-600 font-extrabold shrink-0">{numberedMatch[1]}</span>
-                <span className="flex-1">{renderInlineFormatting(numberedMatch[2])}</span>
+                <span className="flex-1 min-w-0">{renderInlineFormatting(numberedMatch[2])}</span>
               </div>
             );
           }
           return <p key={idx}>{renderInlineFormatting(line)}</p>;
         })}
 
-        {/* Action Buttons Rendered Inside Message Bubble */}
-        <div className="pt-3 mt-2 border-t border-slate-200/80 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => handleActionClick('degree', matchedDegreeId)}
-            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
-          >
-            <span>View {matchedDegreeTitle} Roadmap</span>
-            <ArrowRight size={12} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleActionClick('bridge')}
-            className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
-          >
-            <span>Explore All Career Roadmaps</span>
-            <ArrowRight size={12} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleActionClick('assessment')}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[11px] font-black shadow-xs flex items-center gap-1 transition-all cursor-pointer"
-          >
-            <span>Take Free Self-Assessment</span>
-            <ArrowRight size={12} />
-          </button>
-        </div>
+        {/* Verified Dreampath AI Resource Cards */}
+        {resources.length > 0 && (
+          <div className="pt-2.5 mt-2 border-t border-slate-200/80 space-y-2">
+            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+              Recommended Dreampath Resources
+            </p>
+            <div className="space-y-1.5">
+              {resources.map((card) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => handleResourceNavigation(card)}
+                  className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200/80 hover:border-indigo-300 transition-all cursor-pointer group flex items-start gap-2.5"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-white border border-slate-200/70 flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                    {renderResourceIcon(card.type)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[11px] font-black text-slate-900 group-hover:text-indigo-700 leading-tight truncate">
+                      {card.title}
+                    </div>
+                    <p className="text-[10px] text-slate-500 font-medium leading-snug line-clamp-2 mt-0.5">
+                      {card.description}
+                    </p>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-indigo-600 mt-1">
+                      <span>{card.actionLabel}</span>
+                      <ArrowRight size={10} className="group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -572,7 +722,7 @@ export default function Layout({
       </main>
 
       {/* Floating AI Buttons */}
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-3 items-end max-w-[90vw]">
+      <div className="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col gap-3 items-end max-w-[90vw]">
         <AnimatePresence>
           {isSuggestOpen && (
             <motion.div
@@ -619,17 +769,18 @@ export default function Layout({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => setIsChatOpen(!isChatOpen)}
-            className="flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-teal-600 text-white px-4.5 py-3 rounded-full shadow-2xl shadow-indigo-600/30 transition-all cursor-pointer relative group"
+            aria-label="Open Dreampath AI Assistant"
+            className="flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-teal-600 text-white px-4 py-3 rounded-full shadow-2xl shadow-indigo-600/30 transition-all cursor-pointer relative group"
             title="Open Dreampath AI Assistant"
           >
-            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white">
+            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white shrink-0">
               <Bot size={20} className="animate-bounce" />
             </div>
             <div className="hidden sm:block text-left pr-1">
               <div className="text-[10px] text-teal-200 font-extrabold uppercase tracking-wider">Dreampath AI</div>
-              <div className="text-xs font-black text-white">I am here for you 🚀</div>
+              <div className="text-xs font-black text-white">Career Assistant</div>
             </div>
-            <span className="absolute -top-2 -right-1 flex h-3 w-3">
+            <span className="absolute -top-1.5 -right-1 flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-teal-500"></span>
             </span>
@@ -652,65 +803,89 @@ export default function Layout({
               initial={{ opacity: 0, y: 40, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 40, scale: 0.95 }}
-              className="fixed bottom-0 right-0 md:bottom-20 md:right-6 w-full md:w-[420px] h-[85vh] md:h-[620px] bg-white border border-slate-200 shadow-2xl rounded-t-3xl md:rounded-3xl z-[60] flex flex-col overflow-hidden"
+              className="fixed bottom-0 right-0 md:bottom-20 md:right-6 w-full md:w-[440px] max-w-[100vw] h-[88dvh] max-h-[88dvh] md:h-[640px] md:max-h-[85vh] bg-white border border-slate-200 shadow-2xl rounded-t-3xl md:rounded-3xl z-[60] flex flex-col overflow-hidden"
             >
-              {/* Chat Header (Clean, No Standard Button) */}
-              <div className="bg-slate-900 text-white p-4 px-5 flex justify-between items-center shrink-0">
-                <div className="flex items-center gap-3">
-                  <LogoImage className="w-9 h-9 object-contain brightness-110" />
-                  <div>
-                    <h3 className="font-extrabold text-sm">Dreampath AI Assistant</h3>
-                    <p className="text-[10px] text-teal-400 font-bold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-ping" />
-                      <span>Online • Career Helper</span>
+              {/* Chat Header (Clean, Single-Line, Zero Wrapping) */}
+              <div className="bg-slate-900 text-white p-3.5 px-4 sm:px-5 flex justify-between items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <LogoImage className="w-8 h-8 sm:w-9 sm:h-9 object-contain brightness-110 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm truncate">Dreampath AI Assistant</h3>
+                    <p className={`text-[10px] font-bold flex items-center gap-1.5 truncate ${isOnlineMode ? 'text-teal-400' : 'text-amber-300'}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnlineMode ? 'bg-teal-400 animate-pulse' : 'bg-amber-400'}`} />
+                      <span className="truncate">
+                        {isOnlineMode ? 'Online • Career Helper' : 'Dreampath AI Career Help'}
+                      </span>
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={handleResetChat}
                     disabled={isChatLoading}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
+                    className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
                     title="Start new conversation"
+                    aria-label="Start new conversation"
                   >
                     <RotateCcw size={15} />
                   </button>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => setIsChatOpen(false)} 
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Close chat"
+                    aria-label="Close chat"
                   >
                     <X size={18} />
                   </button>
                 </div>
               </div>
 
-              {/* Top Category Pills Row */}
-              <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-                {(['Career Helper', 'Universities', 'Roadmaps', 'Degrees'] as ChatCategory[]).map((category) => (
-                  <button
-                    key={category}
-                    type="button"
-                    onClick={() => setActiveCategory(category)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap transition-all cursor-pointer ${
-                      activeCategory === category
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200/80'
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
+              {/* Prepared / Offline Career Help Mode Banner */}
+              {isPreparedBannerVisible && (
+                <div className="px-4 py-2 bg-indigo-50 border-b border-indigo-100 text-indigo-900 text-[11px] font-semibold flex items-center gap-2 shrink-0">
+                  <Compass size={13} className="text-indigo-600 shrink-0" />
+                  <span className="leading-snug">{SAFE_CHAT_MESSAGES.PREPARED_MODE}</span>
+                </div>
+              )}
+
+              {/* Scrollable 8 Category Tabs Row */}
+              <div
+                className="px-3 py-2 bg-slate-100 border-b border-slate-200/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 min-w-0"
+                role="tablist"
+                aria-label="Career guidance categories"
+              >
+                {CHAT_CATEGORIES.map((category) => {
+                  const isActive = activeCategory === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveCategory(category)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200/80'
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Chat Message Stream */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-3 bg-slate-50 min-w-0">
                 {chatMessages.map((msg, idx) => {
-                  const isLastModelLoading = isChatLoading && idx === chatMessages.length - 1 && msg.role === 'model';
+                  const isLastModelLoading =
+                    isChatLoading && idx === chatMessages.length - 1 && msg.role === 'model';
+
                   if (isLastModelLoading && !msg.content) {
                     return (
-                      <div key={idx} className="flex items-start gap-2 justify-start">
+                      <div key={msg.id || idx} className="flex items-start gap-2 justify-start">
                         <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
                           <Bot size={14} />
                         </div>
@@ -723,42 +898,27 @@ export default function Layout({
                   }
 
                   return (
-                    <div key={idx} className={`flex items-start gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    <div
+                      key={msg.id || idx}
+                      className={`flex items-start gap-2 min-w-0 ${
+                        msg.role === 'user' ? 'justify-end' : 'justify-start'
+                      }`}
+                    >
                       {msg.role === 'model' && (
-                        <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                          msg.isError ? 'bg-rose-100 text-rose-600' : 'bg-indigo-100 text-indigo-600'
-                        }`}>
-                          {msg.isError ? <AlertCircle size={14} /> : <Bot size={14} />}
+                        <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                          <Bot size={14} />
                         </div>
                       )}
-                      <div className={`max-w-[85%] p-3.5 rounded-2xl text-xs font-medium leading-relaxed shadow-xs ${
-                        msg.role === 'user' 
-                          ? 'bg-indigo-600 text-white rounded-tr-none' 
-                          : msg.isError
-                            ? 'bg-rose-50 border border-rose-200 text-rose-800 rounded-tl-none'
+                      <div
+                        className={`max-w-[86%] min-w-0 p-3.5 rounded-2xl text-xs font-medium leading-relaxed shadow-xs ${
+                          msg.role === 'user'
+                            ? 'bg-indigo-600 text-white rounded-tr-none'
                             : 'bg-white border border-slate-200 text-slate-800 rounded-tl-none'
-                      }`}>
-                        {msg.isError ? (
-                          <div className="space-y-2">
-                            <p>{msg.content}</p>
-                            {lastFailedPrompt && idx === chatMessages.length - 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleChatSubmit(undefined, lastFailedPrompt)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
-                              >
-                                <RefreshCw size={11} />
-                                <span>Retry</span>
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            {renderFormattedMessage(msg.content, msg.role === 'user')}
-                            {isLastModelLoading && (
-                              <span className="inline-block w-1.5 h-3.5 ml-1 bg-indigo-500 animate-pulse align-middle rounded-xs" />
-                            )}
-                          </>
+                        }`}
+                      >
+                        {renderFormattedMessage(msg)}
+                        {isLastModelLoading && (
+                          <span className="inline-block w-1.5 h-3.5 ml-1 bg-indigo-500 animate-pulse align-middle rounded-xs" />
                         )}
                       </div>
                       {msg.role === 'user' && (
@@ -772,18 +932,18 @@ export default function Layout({
                 <div ref={chatEndRef} />
               </div>
 
-              {/* Dynamic Quick Ask Bar */}
-              <div className="px-3 py-2.5 bg-white border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 shrink-0">
-                  Quick Ask ({activeCategory}):
+              {/* Dynamic Scrollable Quick Ask Bar (Distinct Per Category) */}
+              <div className="px-3 py-2 bg-white border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 shrink-0 pr-1">
+                  {activeCategory}:
                 </span>
-                {currentQuickQuestions.map((q, idx) => (
+                {currentQuickQuestions.map((q) => (
                   <button
-                    key={idx}
+                    key={`${activeCategory}-${q}`}
                     type="button"
-                    onClick={() => handleChatSubmit(undefined, q)}
+                    onClick={() => handleQuickQuestionClick(q)}
                     disabled={isChatLoading}
-                    className="shrink-0 px-3 py-1 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-800 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap px-3 py-1.5 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-800 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer disabled:opacity-50"
                   >
                     {q}
                   </button>
@@ -791,19 +951,24 @@ export default function Layout({
               </div>
 
               {/* Chat Input Form */}
-              <form onSubmit={handleChatSubmit} className="p-3 bg-white border-t border-slate-200 flex gap-2 shrink-0">
+              <form
+                onSubmit={handleChatSubmit}
+                className="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
+              >
                 <input
+                  ref={chatInputRef}
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask about Pakistani degrees, entry tests, jobs..."
-                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-indigo-400 font-medium"
+                  placeholder="Ask about Pakistani degrees, entry tests, scholarships..."
+                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-indigo-400 font-medium"
                 />
                 <button 
                   type="submit" 
                   disabled={!chatInput.trim() || isChatLoading} 
-                  className="p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-40 transition-all shadow-sm"
+                  className="p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-40 transition-all shadow-sm shrink-0"
                   title="Send message"
+                  aria-label="Send message"
                 >
                   <Send size={16} />
                 </button>

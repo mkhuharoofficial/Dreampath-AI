@@ -1,16 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Sparkles, ArrowRight, ArrowLeft, RotateCcw, Download, Copy, Check, 
-  User, MapPin, GraduationCap, Award, HelpCircle, CheckCircle2, 
-  Brain, FileText, Share2, Compass, AlertCircle, Building2, Lightbulb, MessageSquare, Mail, ShieldCheck
+  User, GraduationCap, CheckCircle2, 
+  Brain, Compass, AlertCircle, Building2, Lightbulb, MessageSquare, ShieldCheck,
+  Clock, BookOpen, Briefcase, Loader2, AlertTriangle
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { db, collection, addDoc, doc as firestoreDoc, setDoc, serverTimestamp, auth } from '../services/firebase';
-import { DEGREES } from '../data';
-import { Degree, DomainType } from '../types';
+import { Degree } from '../types';
 import { getLogoDataUrl } from '../utils/logoHelper';
+import { LOGO_BASE64 } from '../assets/logoBase64';
 import { LogoImage } from './LogoImage';
+import { evaluateAssessment, AssessmentEvaluation, ScoredRecommendation } from '../utils/assessmentAlgorithm';
 
 export interface StudentInfo {
   fullName: string;
@@ -451,9 +453,23 @@ const EDUCATION_LEVELS = [
   'FSc Pre-Medical',
   'ICS / Computer Science',
   'I.Com / Commerce',
+  'DAE (Diploma of Associate Engineer)',
+  'O-Levels / Matriculation',
+  'A-Levels (Science / Pre-Eng / ICS)',
+  'A-Levels (Commerce / Economics)',
+  'A-Levels / FA (Arts / Humanities)',
   'Humanities / Arts',
   'A-Levels',
   'Other'
+];
+
+const ANALYSIS_STAGES = [
+  'Assessment completed',
+  'Analyzing your 12 answers',
+  'Evaluating interests & academic background',
+  'Comparing suitable degree pathways',
+  'Preparing personalized career recommendations',
+  'Your report is ready'
 ];
 
 const ACADEMIC_PERCENTAGES = [
@@ -530,6 +546,22 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
   const [showRestartModal, setShowRestartModal] = useState<boolean>(false);
   const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState<boolean>(false);
+  const [pdfSuccess, setPdfSuccess] = useState<boolean>(false);
+  const [pdfError, setPdfError] = useState<string>('');
+
+  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [analysisStage, setAnalysisStage] = useState<number>(0);
+  const [analysisError, setAnalysisError] = useState<string>('');
+  const analysisTimersRef = useRef<number[]>([]);
+
+  const clearAnalysisTimers = () => {
+    analysisTimersRef.current.forEach((id) => window.clearTimeout(id));
+    analysisTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearAnalysisTimers();
+  }, []);
 
   // Clean legacy global unsynced keys on mount so old shared assessment data never leaks
   useEffect(() => {
@@ -541,11 +573,17 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
   }, []);
 
   // Sync state whenever the active user changes (switching account or login/logout)
-  const prevUserKeyRef = React.useRef<string>(getUserStorageKey(user, 'key'));
+  const prevUserKeyRef = useRef<string>(getUserStorageKey(user, 'key'));
   useEffect(() => {
     const newUserKey = getUserStorageKey(user, 'key');
     if (prevUserKeyRef.current !== newUserKey) {
       prevUserKeyRef.current = newUserKey;
+      clearAnalysisTimers();
+      setIsAnalyzing(false);
+      setAnalysisStage(0);
+      setAnalysisError('');
+      setPdfError('');
+      setPdfSuccess(false);
       const data = loadUserData(user);
       setCurrentStep(data.step);
       setStudentInfo(data.info);
@@ -570,19 +608,61 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
     }
   }, [user, currentStep, studentInfo, answers]);
 
+  const evaluation: AssessmentEvaluation = useMemo(
+    () => evaluateAssessment(answers, studentInfo),
+    [answers, studentInfo]
+  );
+
   const handleStudentInfoChange = (field: keyof StudentInfo, value: string) => {
     setStudentInfo(prev => ({ ...prev, [field]: value }));
     if (validationError) setValidationError('');
+    setPdfSuccess(false);
   };
 
   const handleSelectAnswer = (questionId: number, optionId: string) => {
     setAnswers(prev => ({ ...prev, [questionId]: optionId }));
     if (validationError) setValidationError('');
+    setPdfSuccess(false);
+  };
+
+  const startAnalysisSequence = () => {
+    if (isAnalyzing) return;
+    clearAnalysisTimers();
+    setAnalysisError('');
+    setIsAnalyzing(true);
+    setAnalysisStage(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    const stageDelays = [0, 420, 900, 1450, 2000, 2550];
+    stageDelays.forEach((delay, idx) => {
+      const timerId = window.setTimeout(() => {
+        setAnalysisStage(idx);
+      }, delay);
+      analysisTimersRef.current.push(timerId);
+    });
+
+    const completeTimerId = window.setTimeout(() => {
+      try {
+        // Verify evaluation runs cleanly before showing results
+        const check = evaluateAssessment(answers, studentInfo);
+        if (!check || check.recommendations.length === 0) {
+          throw new Error('Could not match career pathways for the selected answers.');
+        }
+        setIsAnalyzing(false);
+        setCurrentStep(13);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error('Assessment evaluation failed:', err);
+        setAnalysisError('We encountered a temporary issue while preparing your career report. Your 12 answers are safely preserved.');
+      }
+    }, 3000);
+    analysisTimersRef.current.push(completeTimerId);
   };
 
   const handleNextStep = () => {
+    if (isAnalyzing) return;
+
     if (currentStep === 0) {
-      // Validate student info
       if (!studentInfo.fullName.trim()) {
         setValidationError('Please enter your full name to proceed.');
         return;
@@ -603,13 +683,17 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
         return;
       }
       setValidationError('');
-      const next = currentStep + 1;
-      setCurrentStep(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (currentStep === 12) {
+        startAnalysisSequence();
+      } else {
+        setCurrentStep(currentStep + 1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
   };
 
   const handlePrevStep = () => {
+    if (isAnalyzing) return;
     if (currentStep > 0) {
       setValidationError('');
       setCurrentStep(prev => prev - 1);
@@ -619,6 +703,7 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
 
   // Start a fresh new assessment test for the current user
   const handleStartNewAssessment = () => {
+    clearAnalysisTimers();
     const stepKey = getUserStorageKey(user, 'step');
     const infoKey = getUserStorageKey(user, 'info');
     const ansKey = getUserStorageKey(user, 'answers');
@@ -633,146 +718,105 @@ export default function Assessment({ user, onBackToMain, onSelectDegree, onOpenC
     setCurrentStep(0);
     setStudentInfo(getUserDefaultInfo(user));
     setValidationError('');
+    setIsAnalyzing(false);
+    setAnalysisStage(0);
+    setAnalysisError('');
+    setIsGeneratingPDF(false);
+    setPdfSuccess(false);
+    setPdfError('');
+    setCopiedPrompt(false);
     setShowRestartModal(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Logic to determine User Domain strictly based on Q3 and Q1
-  const getUserDomain = (): DomainType => {
-    const q3 = answers[3];
-    const q1 = answers[1];
-
-    if (q3 === 'A') return DomainType.TECHNOLOGY;
-    if (q3 === 'B') return DomainType.HEALTH;
-    if (q3 === 'C') return DomainType.ENGINEERING;
-    if (q3 === 'D') return DomainType.BUSINESS;
-    if (q3 === 'E') return DomainType.ARTS;
-    if (q3 === 'F') return DomainType.LAW;
-    if (q3 === 'G') return DomainType.NATURAL_SCIENCES;
-
-    if (q1 === 'A') return DomainType.ENGINEERING;
-    if (q1 === 'B') return DomainType.HEALTH;
-    if (q1 === 'C') return DomainType.TECHNOLOGY;
-    if (q1 === 'D') return DomainType.BUSINESS;
-    if (q1 === 'E') return DomainType.SOCIAL_SCIENCES;
-
-    return DomainType.TECHNOLOGY;
-  };
-
-  const getUserTrackType = (): 'short_course' | 'degree' => {
-    const q8 = answers[8];
-    if (q8 === 'A') return 'short_course';
-    return 'degree';
-  };
-
-  const getMatchScore = (index: number): number => {
-    if (index === 0) return 94;
-    if (index === 1) return 88;
-    return 81;
-  };
-
-  const getMatchExplanation = (deg: Degree): string => {
-    return `Strongly aligns with your academic background, career priorities, and preference for ${deg.domain} pathways.`;
-  };
-
-  // Strict domain and track filtering for recommendations
-  const getTopMatches = (): Degree[] => {
-    const domain = getUserDomain();
-    const track = getUserTrackType();
-
-    // Strict domain filtering: ONLY degrees belonging exclusively to the user's selected domain
-    let domainDegrees = DEGREES.filter(deg => deg.domain === domain);
-    if (domainDegrees.length === 0) {
-      domainDegrees = DEGREES;
-    }
-
-    // Short courses vs Degree track separation
-    if (track === 'short_course') {
-      const shortCourses = domainDegrees.filter(deg => 
-        deg.category === 'Skill' || 
-        deg.category === 'Diploma' || 
-        deg.duration.toLowerCase().includes('year') ||
-        deg.duration.toLowerCase().includes('month')
-      );
-      if (shortCourses.length > 0) {
-        domainDegrees = shortCourses;
-      }
-    } else {
-      const degreeTracks = domainDegrees.filter(deg => 
-        deg.category !== 'Skill' && deg.category !== 'Diploma'
-      );
-      if (degreeTracks.length > 0) {
-        domainDegrees = degreeTracks;
-      }
-    }
-
-    return domainDegrees.slice(0, 3);
-  };
-
-  const getRecommendedUniversities = (): string[] => {
-    const domain = getUserDomain();
-    const budget = answers[11];
-    
-    let unis: string[] = [];
-    if (domain === DomainType.TECHNOLOGY) {
-      unis = ['NUST Islamabad', 'FAST-NUCES (Islamabad, Lahore, Karachi)', 'GIKI Swabi', 'LUMS Lahore', 'IBA Karachi', 'ITU Lahore', 'COMSATS University'];
-    } else if (domain === DomainType.HEALTH) {
-      unis = ['Aga Khan University Karachi', 'King Edward Medical University Lahore', 'Dow University of Health Sciences Karachi', 'Allama Iqbal Medical College Lahore', 'Shifa Tameer-e-Millat University Islamabad'];
-    } else if (domain === DomainType.ENGINEERING) {
-      unis = ['NUST Islamabad', 'PIEAS Islamabad', 'UET Lahore', 'NED University Karachi', 'GIKI Swabi'];
-    } else if (domain === DomainType.BUSINESS) {
-      unis = ['LUMS Lahore', 'IBA Karachi', 'NUST Business School Islamabad', 'IBA Sukkur', 'Institute of Business Management (IoBM) Karachi'];
-    } else if (domain === DomainType.LAW) {
-      unis = ['LUMS Lahore', 'Pakistan College of Law Lahore', 'SM Law College Karachi', 'International Islamic University Islamabad', 'University of Sindh Jamshoro'];
-    } else {
-      unis = ['Quaid-e-Azam University Islamabad', 'University of the Punjab Lahore', 'University of Karachi', 'Islamia University Bahawalpur'];
-    }
-
-    if (budget === 'A') {
-      return unis.filter(u => u.includes('UET') || u.includes('NUST') || u.includes('PIEAS') || u.includes('Quaid-e-Azam') || u.includes('NED') || u.includes('Punjab') || u.includes('Karachi') || u.includes('King Edward') || u.includes('Dow'));
-    }
-    return unis;
   };
 
   const generateAIPrompt = (): string => {
     const qSummary = ASSESSMENT_QUESTIONS.map(q => {
       const selectedOptId = answers[q.id];
       const selectedOpt = q.options.find(o => o.id === selectedOptId);
-      return `- ${q.title}: ${selectedOpt ? selectedOpt.label + ' (' + selectedOpt.description + ')' : 'Not answered'}`;
+      return `- Q${q.id} (${q.title}): ${selectedOpt ? selectedOpt.label : 'Not answered'}`;
     }).join('\n');
 
-    return `Assalam-o-Alaikum dreampath AI! Here is my completed 12-question Career Self-Assessment profile:
+    const topSummary = evaluation.recommendations
+      .map(
+        (rec, i) =>
+          `${i + 1}. ${rec.degree.title} — ${rec.matchScore}% Match (${rec.eligibilityStatus})\n   Reason: ${rec.summaryExplanation}\n   Duration: ${rec.verifiedDuration}`
+      )
+      .join('\n');
 
-STUDENT PROFILE:
-- Name: ${studentInfo.fullName}
-- City: ${studentInfo.city}, ${studentInfo.province}
-- Current Education: ${studentInfo.educationLevel}
-- Academic Percentage: ${studentInfo.academicPercentage}
+    return `Assalam-o-Alaikum Dreampath AI! Please review my 12-question Career Self-Assessment profile and guide my next steps.
 
-ASSESSMENT ANSWERS:
+STUDENT BACKGROUND SUMMARY:
+- City & Province: ${studentInfo.city}, ${studentInfo.province}
+- Education Stream: ${studentInfo.educationLevel}
+- Academic Performance: ${studentInfo.academicPercentage}
+- Questions Completed: ${evaluation.answeredCount}/12
+
+12 ASSESSMENT RESPONSES:
 ${qSummary}
 
-Based on my domain stream, academic background, and answers, please provide:
-1. Detailed analysis of my top recommended career pathways in Pakistan for ${getUserDomain()}.
-2. Recommended entrance tests (e.g., NUST NET, FAST NUCES, MDCAT, ECAT, LAT) and key preparation timeline for 2026/2027.
-3. Top public and private Pakistani universities suited for my city/province and budget.
-4. Actionable next steps for the next 6 months to build high-demand skills.`;
+ALGORITHM TOP 3 MATCHED PATHWAYS (${evaluation.primaryDomain}):
+${topSummary}
+
+TARGET ENTRY TESTS:
+- ${evaluation.roadmap.entryTests.join('\n- ')}
+
+Please provide personalized guidance on:
+1. Comparing my top 3 matched pathways for job scope in Pakistan and abroad, and clarifying any prerequisite or bridging requirements for my background.
+2. Which specific Pakistani universities from ${evaluation.recommendedUniversities.slice(0, 4).join(', ')} best fit my city/relocation preference and budget.
+3. A practical month-by-month checklist for my next 6 months covering entry test prep, beginner portfolio/clinical/practical skills, and scholarship applications.`;
   };
 
-  const handleCopyPrompt = () => {
+  const handleCopyPrompt = async () => {
     const promptText = generateAIPrompt();
-    navigator.clipboard.writeText(promptText);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 3000);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(promptText);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = promptText;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopiedPrompt(true);
+      window.setTimeout(() => setCopiedPrompt(false), 3000);
+    } catch (err) {
+      console.error('Copy prompt failed:', err);
+    }
+  };
+
+  const getEligibilityBadgeStyle = (status: ScoredRecommendation['eligibilityStatus']) => {
+    if (status === 'Directly Eligible') {
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    }
+    if (status === 'Conditional / Prerequisite Note') {
+      return 'bg-amber-100 text-amber-900 border-amber-200';
+    }
+    return 'bg-rose-100 text-rose-800 border-rose-200';
   };
 
   const handleDownloadPDF = async () => {
+    if (isGeneratingPDF) return;
     setIsGeneratingPDF(true);
-    let logoDataUrl: string | null = null;
+    setPdfError('');
+    setPdfSuccess(false);
+
+    // Fast non-blocking logo load with embedded LOGO_BASE64 fallback (max 1.5s wait)
+    let logoDataUrl: string = LOGO_BASE64;
     try {
-      logoDataUrl = await getLogoDataUrl();
+      const raced = await Promise.race([
+        getLogoDataUrl(),
+        new Promise<string>((resolve) => window.setTimeout(() => resolve(LOGO_BASE64), 1500))
+      ]);
+      if (raced && raced.startsWith('data:image')) {
+        logoDataUrl = raced;
+      }
     } catch {
-      logoDataUrl = null;
+      logoDataUrl = LOGO_BASE64;
     }
 
     try {
@@ -782,308 +826,433 @@ Based on my domain stream, academic background, and answers, please provide:
         format: 'a4'
       });
 
-      const topMatches = getTopMatches();
-      const recommendedUnis = getRecommendedUniversities();
+      const topMatches = evaluation.recommendations;
+      const recommendedUnis = evaluation.recommendedUniversities;
+      const roadmap = evaluation.roadmap;
+      const completionDate = new Date().toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+
       const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
       const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
       const margin = 14;
-      const contentWidth = pageWidth - (margin * 2);
-      const printableBottom = pageHeight - 18;
+      const contentWidth = pageWidth - margin * 2;
+      const printableBottom = pageHeight - 20;
 
       let currentPage = 1;
 
-      // Header & Running Footer helper with dreampath AI branding
       const addHeaderAndFooter = (pageNum: number) => {
-        try {
-          doc.saveGraphicsState();
-          if (typeof (doc as any).setGState === 'function') {
-            (doc as any).setGState(new (doc as any).GState({ opacity: 0.05 }));
-          }
-          if (logoDataUrl) {
-            try {
-              doc.addImage(logoDataUrl, 'PNG', (pageWidth - 70) / 2, (pageHeight - 70) / 2, 70, 70);
-            } catch {}
-          }
-          doc.setTextColor(15, 23, 42);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(36);
-          doc.text('DREAMPATH AI', pageWidth / 2, pageHeight / 2, { align: 'center', angle: 45 });
-          doc.restoreGraphicsState();
-        } catch {}
-
-        // Top Header
-        doc.setFillColor(15, 23, 42); // Navy Slate 900
+        // Top Branded Header
+        doc.setFillColor(15, 23, 42);
         doc.rect(0, 0, pageWidth, 16, 'F');
-        doc.setFillColor(37, 99, 235); // Blue 600 line accent
+        doc.setFillColor(37, 99, 235);
         doc.rect(0, 15.2, pageWidth, 0.8, 'F');
 
-        if (logoDataUrl) {
-          try {
-            doc.addImage(logoDataUrl, 'PNG', margin, 2.5, 11, 11);
-          } catch {}
-        }
+        try {
+          doc.addImage(logoDataUrl, 'PNG', margin, 2.2, 11.5, 11.5, 'dreampath-logo', 'FAST');
+        } catch {}
 
         doc.setTextColor(255, 255, 255);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9);
-        doc.text('DREAMPATH AI — CAREER ASSESSMENT REPORT', logoDataUrl ? margin + 14 : margin, 10.5);
+        doc.setFontSize(9.5);
+        doc.text('DREAMPATH AI — CAREER SELF-ASSESSMENT REPORT', margin + 14.5, 10.2);
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(203, 213, 225);
-        doc.text('2026 Student Guidance Edition', pageWidth - margin, 10.5, { align: 'right' });
+        doc.text('https://dreampathai.vercel.app/', pageWidth - margin, 10.2, { align: 'right' });
 
         // Bottom Footer
         doc.setFillColor(248, 250, 252);
-        doc.rect(0, pageHeight - 14, pageWidth, 14, 'F');
+        doc.rect(0, pageHeight - 15, pageWidth, 15, 'F');
         doc.setDrawColor(226, 232, 240);
-        doc.line(0, pageHeight - 14, pageWidth, pageHeight - 14);
+        doc.line(0, pageHeight - 15, pageWidth, pageHeight - 15);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(51, 65, 85);
+        doc.text('Made by Muhammad Khan Khuharo  |  https://dreampathai.vercel.app/', margin, pageHeight - 6);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(71, 85, 105);
-        doc.text('dreampath AI Career Guidance Platform | Founder: Muhammad Khan Khuharo', margin, pageHeight - 6);
         doc.text(`Page ${pageNum}`, pageWidth - margin, pageHeight - 6, { align: 'right' });
       };
 
-      // ================= PAGE 1: STUDENT PROFILE & TOP MATCHES =================
-      addHeaderAndFooter(currentPage);
-
-      let yPos = 22;
-
-      // Title Card
-      doc.setFillColor(15, 23, 42);
-      doc.roundedRect(margin, yPos, contentWidth, 20, 2.5, 2.5, 'F');
-
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13);
-      doc.text('CAREER SELF-ASSESSMENT REPORT & PATHWAY FIT', margin + 6, yPos + 8);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(56, 189, 248);
-      doc.text(`Selected Domain Stream: ${getUserDomain()} | Track: ${getUserTrackType() === 'short_course' ? 'Short Skill Courses' : 'Degree Track'}`, margin + 6, yPos + 14.5);
-
-      yPos += 24;
-
-      // Student Profile Card
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(margin, yPos, contentWidth, 26, 2, 2, 'FD');
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10.5);
-      doc.text(`Student Name: ${studentInfo.fullName}`, margin + 5, yPos + 7);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(51, 65, 85);
-      doc.text(`Location: ${studentInfo.city}, ${studentInfo.province}`, margin + 5, yPos + 13.5);
-      doc.text(`Education Level: ${studentInfo.educationLevel}`, margin + 5, yPos + 20);
-
-      doc.text(`Academic Marks: ${studentInfo.academicPercentage}`, margin + 95, yPos + 13.5);
-      if (studentInfo.email) {
-        doc.text(`Email: ${studentInfo.email}`, margin + 95, yPos + 20);
-      }
-
-      yPos += 31;
-
-      // Section Header: Top Recommended Pathways
-      doc.setFillColor(241, 245, 249);
-      doc.rect(margin, yPos, contentWidth, 7, 'F');
-      doc.setFillColor(37, 99, 235);
-      doc.rect(margin, yPos, 3.5, 7, 'F');
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.text(`STRICTLY FILTERED RECOMMENDATIONS FOR ${getUserDomain().toUpperCase()}`, margin + 6, yPos + 5);
-
-      yPos += 10;
-
-      topMatches.forEach((deg, idx) => {
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(margin, yPos, contentWidth, 22, 2, 2, 'FD');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9.5);
-        doc.setTextColor(79, 70, 229);
-        doc.text(`#${idx + 1}  ${deg.title}`, margin + 5, yPos + 6);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(30, 41, 59);
-        const startingSal = deg.salaryTable?.[0] ? `${deg.salaryTable[0].level}: ${deg.salaryTable[0].salary}` : 'High Demand';
-        doc.text(`Duration: ${deg.duration}  |  Category: ${deg.category}  |  Domain: ${deg.domain}`, margin + 5, yPos + 12);
-        doc.text(`Starting Salary Range: ${startingSal}`, margin + 5, yPos + 17.5);
-
-        yPos += 25;
-      });
-
-      // ================= PAGE 2 (CLEAN NEW PAGE): 12-QUESTION RESPONSES =================
-      doc.addPage();
-      currentPage++;
-      addHeaderAndFooter(currentPage);
-      yPos = 22;
-
-      doc.setFillColor(15, 23, 42);
-      doc.roundedRect(margin, yPos, contentWidth, 14, 2, 2, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text('DETAILED 12-QUESTION SELF-ASSESSMENT RESPONSES', margin + 6, yPos + 9);
-
-      yPos += 18;
-
-      ASSESSMENT_QUESTIONS.forEach((q) => {
-        const selectedOptId = answers[q.id];
-        const selectedOpt = q.options.find(o => o.id === selectedOptId);
-        const ansText = selectedOpt ? `${selectedOpt.label} — ${selectedOpt.description || ''}` : 'Not answered';
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        const splitAnswer = doc.splitTextToSize(ansText, contentWidth - 12);
-        const itemBlockHeight = 5 + (splitAnswer.length * 4) + 3;
-
-        if (yPos + itemBlockHeight > printableBottom) {
+      const ensureSpace = (neededHeight: number, yPos: number): number => {
+        if (yPos + neededHeight > printableBottom) {
           doc.addPage();
           currentPage++;
           addHeaderAndFooter(currentPage);
-          yPos = 22;
+          return 22;
         }
+        return yPos;
+      };
+
+      // ================= PAGE 1: PROFILE & TOP 3 RECOMMENDATIONS =================
+      addHeaderAndFooter(currentPage);
+      let yPos = 22;
+
+      // Report Title Card
+      doc.setFillColor(15, 23, 42);
+      doc.roundedRect(margin, yPos, contentWidth, 22, 2.5, 2.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('Career Self-Assessment Report', margin + 6, yPos + 9);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(125, 211, 252);
+      doc.text(
+        `Primary Domain: ${evaluation.primaryDomain}  |  Completed: ${completionDate}  |  Questions: ${evaluation.answeredCount}/12`,
+        margin + 6,
+        yPos + 16
+      );
+      yPos += 26;
+
+      // Student Summary Card
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(margin, yPos, contentWidth, 24, 2, 2, 'FD');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(`Student Name: ${studentInfo.fullName || 'Guest Student'}`, margin + 5, yPos + 7);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(`Location: ${studentInfo.city || 'N/A'}, ${studentInfo.province}`, margin + 5, yPos + 13.5);
+      doc.text(`Education Stream: ${studentInfo.educationLevel}`, margin + 5, yPos + 19.5);
+      doc.text(`Academic Performance: ${studentInfo.academicPercentage}`, margin + 102, yPos + 13.5);
+      doc.text(`Report Date: ${completionDate}`, margin + 102, yPos + 19.5);
+      yPos += 28;
+
+      if (evaluation.mismatchNotice) {
+        const noticeLines = doc.splitTextToSize(evaluation.mismatchNotice, contentWidth - 10);
+        const noticeH = 8 + noticeLines.length * 4;
+        yPos = ensureSpace(noticeH + 4, yPos);
+        doc.setFillColor(255, 251, 235);
+        doc.setDrawColor(251, 191, 36);
+        doc.roundedRect(margin, yPos, contentWidth, noticeH, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(146, 64, 14);
+        doc.text(noticeLines, margin + 5, yPos + 6);
+        yPos += noticeH + 4;
+      }
+
+      // Section Header: Top 3 Recommendations
+      yPos = ensureSpace(12, yPos);
+      doc.setFillColor(241, 245, 249);
+      doc.rect(margin, yPos, contentWidth, 7.5, 'F');
+      doc.setFillColor(37, 99, 235);
+      doc.rect(margin, yPos, 3.5, 7.5, 'F');
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('TOP 3 PERSONALIZED CAREER & DEGREE RECOMMENDATIONS', margin + 6, yPos + 5.2);
+      yPos += 11;
+
+      topMatches.forEach((rec, idx) => {
+        const whyText = `Why it fits: ${rec.matchReasons.slice(0, 2).join(' ')}`;
+        const subjText = `Core Subjects: ${rec.importantSubjects.slice(0, 4).join(', ')}`;
+        const skillText = `Key Skills: ${rec.requiredSkills.slice(0, 4).join(', ')}`;
+        const roleText = `Career Roles: ${rec.careerOpportunities.slice(0, 4).join(', ')}`;
+        const eligText = `Eligibility Note: ${rec.eligibilityNote}`;
+
+        const whyLines = doc.splitTextToSize(whyText, contentWidth - 10);
+        const subjLines = doc.splitTextToSize(subjText, contentWidth - 10);
+        const skillLines = doc.splitTextToSize(skillText, contentWidth - 10);
+        const roleLines = doc.splitTextToSize(roleText, contentWidth - 10);
+        const eligLines = doc.splitTextToSize(eligText, contentWidth - 10);
+
+        const cardH =
+          17 +
+          whyLines.length * 3.8 +
+          subjLines.length * 3.8 +
+          skillLines.length * 3.8 +
+          roleLines.length * 3.8 +
+          eligLines.length * 3.8 +
+          7;
+
+        yPos = ensureSpace(cardH + 4, yPos);
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(margin, yPos, contentWidth, cardH, 2, 2, 'FD');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(67, 56, 202);
+        doc.text(`#${idx + 1}  ${rec.degree.title}`, margin + 5, yPos + 6.5);
+
+        doc.setFontSize(8.5);
+        doc.setTextColor(5, 150, 105);
+        doc.text(`${rec.matchScore}% Match | ${rec.eligibilityStatus}`, pageWidth - margin - 5, yPos + 6.5, { align: 'right' });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        doc.setTextColor(71, 85, 105);
+        doc.text(`Domain: ${rec.degree.domain}  |  Duration: ${rec.verifiedDuration}  |  Category: ${rec.degree.category}`, margin + 5, yPos + 12);
+
+        let lineY = yPos + 17;
+        doc.setTextColor(30, 41, 59);
+        [whyLines, subjLines, skillLines, roleLines, eligLines].forEach((lines) => {
+          doc.text(lines, margin + 5, lineY);
+          lineY += lines.length * 3.8 + 1;
+        });
+
+        yPos += cardH + 4;
+      });
+
+      // ================= PAGE 2+: COMPARISON TABLE & 6-MONTH ROADMAP =================
+      yPos = ensureSpace(55, yPos);
+      doc.setFillColor(241, 245, 249);
+      doc.rect(margin, yPos, contentWidth, 7.5, 'F');
+      doc.setFillColor(13, 148, 136);
+      doc.rect(margin, yPos, 3.5, 7.5, 'F');
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text('SIDE-BY-SIDE CAREER COMPARISON', margin + 6, yPos + 5.2);
+      yPos += 10;
+
+      // Table Header
+      doc.setFillColor(15, 23, 42);
+      doc.rect(margin, yPos, contentWidth, 7, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.text('Career / Degree', margin + 3, yPos + 4.8);
+      doc.text('Match', margin + 78, yPos + 4.8);
+      doc.text('Eligibility', margin + 96, yPos + 4.8);
+      doc.text('Duration', margin + 138, yPos + 4.8);
+      yPos += 7;
+
+      topMatches.forEach((rec, i) => {
+        yPos = ensureSpace(10, yPos);
+        doc.setFillColor(i % 2 === 0 ? 255 : 248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(margin, yPos, contentWidth, 8.5, 'FD');
+        doc.setTextColor(15, 23, 42);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        const titleTrimmed = doc.splitTextToSize(rec.degree.title, 72)[0];
+        const durTrimmed = doc.splitTextToSize(rec.verifiedDuration, 40)[0];
+        doc.text(titleTrimmed, margin + 3, yPos + 5.4);
+        doc.setTextColor(67, 56, 202);
+        doc.text(`${rec.matchScore}%`, margin + 78, yPos + 5.4);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(51, 65, 85);
+        doc.text(rec.eligibilityStatus, margin + 96, yPos + 5.4);
+        doc.text(durTrimmed, margin + 138, yPos + 5.4);
+        yPos += 8.5;
+      });
+      yPos += 6;
+
+      // Personalized 6-Month Roadmap Section
+      yPos = ensureSpace(24, yPos);
+      doc.setFillColor(15, 23, 42);
+      doc.roundedRect(margin, yPos, contentWidth, 12, 2, 2, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(`PERSONALIZED 6-MONTH ROADMAP — ${roadmap.targetDegreeTitle.toUpperCase()}`, margin + 5, yPos + 7.8);
+      yPos += 16;
+
+      roadmap.phases.forEach((phase) => {
+        const bullets = phase.actionItems.map((item) => `• ${item}`).join('\n');
+        const bulletLines = doc.splitTextToSize(bullets, contentWidth - 10);
+        const resText = `Recommended Resources: ${phase.recommendedResources.join(', ')}`;
+        const resLines = doc.splitTextToSize(resText, contentWidth - 10);
+        const boxH = 14 + bulletLines.length * 3.9 + resLines.length * 3.9 + 4;
+
+        yPos = ensureSpace(boxH + 4, yPos);
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(margin, yPos, contentWidth, boxH, 2, 2, 'FD');
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text(`Q${q.id}. ${q.title}:`, margin + 2, yPos + 4);
+        doc.setTextColor(13, 148, 136);
+        doc.text(`${phase.phaseLabel} — ${phase.title}`, margin + 5, yPos + 6);
+
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.8);
+        doc.setTextColor(71, 85, 105);
+        doc.text(phase.focusSummary, margin + 5, yPos + 11);
 
         doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
         doc.setTextColor(30, 41, 59);
-        for (let li = 0; li < splitAnswer.length; li++) {
-          doc.text(splitAnswer[li], margin + 6, yPos + 8.5 + (li * 4));
-        }
+        doc.text(bulletLines, margin + 5, yPos + 16);
 
-        yPos += itemBlockHeight;
+        const rY = yPos + 16 + bulletLines.length * 3.9 + 1.5;
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(67, 56, 202);
+        doc.text(resLines, margin + 5, rY);
+
+        yPos += boxH + 4;
       });
 
-      // ================= PAGE 3 (CLEAN NEW PAGE): RECOMMENDED UNIVERSITIES & ACTION PLAN =================
+      // Universities, Entry Tests & Next Steps
+      const uniLines = recommendedUnis.slice(0, 6).map((u) => `• ${u}`);
+      const testLine = `Target Entry Tests: ${roadmap.entryTests.join(' | ')}`;
+      const testLines = doc.splitTextToSize(testLine, contentWidth - 10);
+      const uniBoxH = 14 + uniLines.length * 4.5 + testLines.length * 4 + 6;
+      yPos = ensureSpace(uniBoxH + 4, yPos);
+
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(margin, yPos, contentWidth, uniBoxH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text('RECOMMENDED UNIVERSITIES & NEXT STEPS', margin + 5, yPos + 6.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(30, 41, 59);
+      let uY = yPos + 12.5;
+      uniLines.forEach((line) => {
+        doc.text(line, margin + 6, uY);
+        uY += 4.5;
+      });
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(67, 56, 202);
+      doc.text(testLines, margin + 6, uY + 2);
+      yPos += uniBoxH + 5;
+
+      // Disclaimer Note
+      const disclaimer =
+        'Guidance Disclaimer: This report provides structured educational guidance based on your 12 assessment responses. Always confirm latest admission merit, subject equivalence (IBCC/HEC/PEC/PMDC/PBC), deadlines, and fee structures directly on official university portals.';
+      const discLines = doc.splitTextToSize(disclaimer, contentWidth - 8);
+      const discH = 6 + discLines.length * 3.8;
+      yPos = ensureSpace(discH + 4, yPos);
+      doc.setFillColor(254, 249, 195);
+      doc.setDrawColor(253, 224, 71);
+      doc.roundedRect(margin, yPos, contentWidth, discH, 2, 2, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(113, 63, 18);
+      doc.text(discLines, margin + 4, yPos + 5);
+      yPos += discH + 6;
+
+      // ================= APPENDIX: 12-QUESTION RESPONSES =================
       doc.addPage();
       currentPage++;
       addHeaderAndFooter(currentPage);
       yPos = 22;
 
       doc.setFillColor(15, 23, 42);
-      doc.roundedRect(margin, yPos, contentWidth, 14, 2, 2, 'F');
+      doc.roundedRect(margin, yPos, contentWidth, 12, 2, 2, 'F');
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text('RECOMMENDED PAKISTANI UNIVERSITIES & NEXT STEPS', margin + 6, yPos + 9);
+      doc.setFontSize(10.5);
+      doc.text('YOUR 12 SELF-ASSESSMENT ANSWERS SUMMARY', margin + 5, yPos + 7.8);
+      yPos += 16;
 
-      yPos += 18;
+      ASSESSMENT_QUESTIONS.forEach((q) => {
+        const selectedOpt = q.options.find(o => o.id === answers[q.id]);
+        const ansText = selectedOpt ? `${selectedOpt.label} — ${selectedOpt.description || ''}` : 'Not answered';
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        const splitAns = doc.splitTextToSize(ansText, contentWidth - 10);
+        const rowH = 5.5 + splitAns.length * 3.8 + 2.5;
+        yPos = ensureSpace(rowH, yPos);
 
-      // Recommended Universities Box
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(margin, yPos, contentWidth, 38, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Q${q.id}. ${q.title}`, margin + 2, yPos + 4);
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('Top Universities Matching Your Stream & Budget:', margin + 6, yPos + 8);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(51, 65, 85);
-      let uniY = yPos + 15;
-      recommendedUnis.slice(0, 5).forEach((u, ui) => {
-        doc.text(`• ${u}`, margin + 10, uniY);
-        uniY += 5.5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        doc.setTextColor(51, 65, 85);
+        doc.text(splitAns, margin + 5, yPos + 8.5);
+        yPos += rowH;
       });
 
-      yPos += 45;
+      // Trigger reliable immediate file download (works cleanly across Android Chrome, mobile browsers & desktop)
+      const safeName = (studentInfo.fullName || 'Student').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const fileName = `Dreampath_AI_Report_${safeName}.pdf`;
+      const pdfBlob = doc.output('blob');
 
-      // Action Plan Box
-      doc.setFillColor(241, 245, 249);
-      doc.roundedRect(margin, yPos, contentWidth, 42, 2, 2, 'FD');
+      if (typeof window !== 'undefined' && typeof document !== 'undefined' && window.URL?.createObjectURL) {
+        const blobUrl = window.URL.createObjectURL(pdfBlob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = fileName;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
+      } else {
+        doc.save(fileName);
+      }
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('dreampath AI Action Plan for Next 6 Months:', margin + 6, yPos + 8);
+      setPdfSuccess(true);
 
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(30, 41, 59);
-      let actY = yPos + 15;
-      const actions = [
-        '1. Focus on core entrance test preparation (NUST NET, FAST, MDCAT, ECAT or LAT based on stream).',
-        '2. Build practical project portfolio or practical skill certification matching your top matched career.',
-        '3. Track admission announcements and deadline dates across national university portals.',
-        '4. Utilize dreampath AI interactive mentors for continuous guidance and mock interview prep.'
-      ];
-      actions.forEach((act) => {
-        doc.text(act, margin + 10, actY);
-        actY += 6;
-      });
-
-      // Save report
-      const pdfBase64Data = doc.output('datauristring');
-
-      try {
-        const currentUserId = auth.currentUser?.uid || user?.uid || '';
-        const userEmail = auth.currentUser?.email || user?.email || studentInfo.email || '';
-        const assessmentRecord = {
+      // Fire-and-forget lightweight metadata save ONLY for signed-in users (no large base64, never blocks PDF download)
+      const currentUserId = auth.currentUser?.uid;
+      if (currentUserId) {
+        const lightweightRecord = {
           studentName: studentInfo.fullName,
-          studentEmail: userEmail,
           city: studentInfo.city,
           province: studentInfo.province,
           educationLevel: studentInfo.educationLevel,
           academicPercentage: studentInfo.academicPercentage,
           answers,
-          topRecommendations: topMatches.map(m => ({ id: m.id, title: m.title, domain: m.domain, category: m.category })),
-          reportBase64: pdfBase64Data,
+          topRecommendations: topMatches.map(m => ({
+            id: m.degree.id,
+            title: m.degree.title,
+            domain: m.degree.domain,
+            matchScore: m.matchScore,
+            eligibilityStatus: m.eligibilityStatus
+          })),
           userId: currentUserId,
           createdAt: serverTimestamp()
         };
 
-        await addDoc(collection(db, 'self_assessment'), assessmentRecord);
-
-        if (currentUserId) {
-          await setDoc(firestoreDoc(db, 'users', currentUserId), {
+        void addDoc(collection(db, 'self_assessment'), lightweightRecord).catch(() => {});
+        void setDoc(
+          firestoreDoc(db, 'users', currentUserId),
+          {
             latestSelfAssessment: {
               completedAt: serverTimestamp(),
-              topMatches: topMatches.slice(0, 3).map(m => m.title),
-              studentInfo
+              topMatches: topMatches.map(m => m.degree.title),
+              primaryDomain: evaluation.primaryDomain
             }
-          }, { merge: true });
-        }
-      } catch (saveErr) {
-        console.warn('Firestore self_assessment record note:', saveErr);
+          },
+          { merge: true }
+        ).catch(() => {});
       }
-
-      doc.save(`Dreampath_AI_Report_${studentInfo.fullName.replace(/\s+/g, '_')}.pdf`);
     } catch (err) {
       console.error('Failed to generate PDF:', err);
+      setPdfError('PDF download could not start automatically. Please tap Download Report again.');
     } finally {
       setIsGeneratingPDF(false);
     }
   };
 
   // Calculate Progress Percentage
-  const progressPercent = currentStep === 0 ? 0 : Math.round((currentStep / 12) * 100);
+  const progressPercent = currentStep === 0 ? 0 : Math.min(100, Math.round((currentStep / 12) * 100));
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 py-6 md:py-10 relative">
+    <div className="w-full max-w-4xl mx-auto px-3 sm:px-4 py-5 md:py-10 relative overflow-x-hidden">
       {/* Top Utility / Action Bar */}
-      <div className="flex items-center justify-between gap-3 mb-6 bg-white/80 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 mb-6 bg-white/80 backdrop-blur-md p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
         <div className="flex items-center gap-2">
           {onBackToMain && (
             <button
               onClick={onBackToMain}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-900 text-xs font-bold transition-all flex items-center gap-1.5"
+              className="px-3 sm:px-3.5 py-1.5 rounded-xl border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-900 text-xs font-bold transition-all flex items-center gap-1.5"
             >
               <ArrowLeft size={14} /> Back
             </button>
@@ -1099,13 +1268,13 @@ Based on my domain stream, academic background, and answers, please provide:
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              if (currentStep > 0) {
+              if (currentStep > 0 || isAnalyzing) {
                 setShowRestartModal(true);
               } else {
                 handleStartNewAssessment();
               }
             }}
-            className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-900 border border-indigo-200/90 rounded-xl font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95"
+            className="px-3.5 sm:px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-900 border border-indigo-200/90 rounded-xl font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95"
             title="Start a new assessment test"
           >
             <RotateCcw size={14} className="text-indigo-600" />
@@ -1118,13 +1287,13 @@ Based on my domain stream, academic background, and answers, please provide:
       <motion.div
         initial={{ opacity: 0, y: -15 }}
         animate={{ opacity: 1, y: 0 }}
-        className="text-center mb-8 relative z-10"
+        className="text-center mb-6 sm:mb-8 relative z-10"
       >
-        <div className="flex justify-center mb-4">
-          <LogoImage className="h-20 md:h-24 w-auto object-contain" />
+        <div className="flex justify-center mb-3 sm:mb-4">
+          <LogoImage className="h-16 sm:h-20 md:h-24 w-auto object-contain" />
         </div>
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-50 border border-indigo-100/80 text-indigo-600 font-extrabold text-xs uppercase tracking-widest mb-4 shadow-xs">
-          <Sparkles size={14} className="text-indigo-500 animate-spin" /> Career Self-Assessment System
+          <Sparkles size={14} className="text-indigo-500" /> Career Self-Assessment System
         </div>
 
         <h1 className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight font-display mb-3">
@@ -1135,25 +1304,25 @@ Based on my domain stream, academic background, and answers, please provide:
         </p>
       </motion.div>
 
-      {/* Progress Card (When on Question steps 1..12) */}
-      {currentStep >= 1 && currentStep <= 12 && (
+      {/* Progress Card (When on Question steps 1..12 and not analyzing) */}
+      {!isAnalyzing && currentStep >= 1 && currentStep <= 12 && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="bg-white border border-slate-200/80 rounded-2xl p-4 md:p-5 mb-8 shadow-xs relative overflow-hidden"
+          className="bg-white border border-slate-200/80 rounded-2xl p-4 md:p-5 mb-6 sm:mb-8 shadow-xs relative overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-4 mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4 mb-3">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-xl bg-indigo-50 text-indigo-600 font-black text-xs">
+              <span className="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-600 font-black text-xs">
                 Question {currentStep} of 12
               </span>
-              <span className="text-xs font-bold text-slate-400 hidden sm:inline">
+              <span className="text-xs font-bold text-slate-500 hidden sm:inline">
                 {ASSESSMENT_QUESTIONS[currentStep - 1]?.title}
               </span>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-extrabold text-indigo-600 tracking-wider">
-                [{'█'.repeat(Math.floor((currentStep / 12) * 8))}{'░'.repeat(8 - Math.floor((currentStep / 12) * 8))}] {currentStep}/12 ({progressPercent}%)
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold text-indigo-600">
+                {currentStep}/12 Completed ({progressPercent}%)
               </span>
             </div>
           </div>
@@ -1306,7 +1475,7 @@ Based on my domain stream, academic background, and answers, please provide:
       )}
 
       {/* STEPS 1..12: Individual Assessment Questions */}
-      {currentStep >= 1 && currentStep <= 12 && (
+      {!isAnalyzing && currentStep >= 1 && currentStep <= 12 && (
         <AnimatePresence mode="wait">
           {(() => {
             const question = ASSESSMENT_QUESTIONS[currentStep - 1];
@@ -1319,36 +1488,37 @@ Based on my domain stream, academic background, and answers, please provide:
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.3 }}
-                className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-10 shadow-xl shadow-indigo-600/5 relative overflow-hidden"
+                className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 md:p-10 shadow-xl shadow-indigo-600/5 relative overflow-hidden"
               >
-                <div className="mb-8">
+                <div className="mb-6 sm:mb-8">
                   <span className="text-xs font-extrabold text-indigo-600 uppercase tracking-widest block mb-1">
                     QUESTION {question.id} OF 12
                   </span>
-                  <h2 className="text-2xl md:text-3xl font-black text-slate-900 font-display mb-2">
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 font-display mb-2">
                     {question.title}
                   </h2>
-                  <p className="text-slate-500 text-base md:text-lg font-medium">
+                  <p className="text-slate-500 text-sm sm:text-base md:text-lg font-medium">
                     "{question.subtitle}"
                   </p>
                 </div>
 
                 {/* Options List */}
-                <div className="space-y-3.5 mb-10">
+                <div className="space-y-3 sm:space-y-3.5 mb-8 sm:mb-10">
                   {question.options.map((opt) => {
                     const isSelected = answers[question.id] === opt.id;
 
                     return (
                       <button
                         key={opt.id}
+                        type="button"
                         onClick={() => handleSelectAnswer(question.id, opt.id)}
-                        className={`w-full text-left p-4 md:p-5 rounded-2xl border transition-all flex items-start gap-4 group relative overflow-hidden ${
+                        className={`w-full text-left p-3.5 sm:p-4 md:p-5 rounded-2xl border transition-all flex items-start gap-3 sm:gap-4 group relative overflow-hidden ${
                           isSelected
                             ? 'bg-indigo-50/80 border-indigo-500 text-slate-900 ring-2 ring-indigo-500/20 shadow-sm'
                             : 'bg-slate-50/50 hover:bg-white border-slate-200/80 text-slate-700 hover:border-indigo-200 hover:shadow-xs'
                         }`}
                       >
-                        <div className={`w-8 h-8 rounded-xl font-black text-sm flex items-center justify-center shrink-0 mt-0.5 transition-all ${
+                        <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center shrink-0 mt-0.5 transition-all ${
                           isSelected
                             ? 'bg-indigo-600 text-white'
                             : 'bg-white border border-slate-200 text-slate-500 group-hover:border-indigo-300 group-hover:text-indigo-600'
@@ -1356,8 +1526,8 @@ Based on my domain stream, academic background, and answers, please provide:
                           {opt.id}
                         </div>
 
-                        <div className="flex-1 pr-4">
-                          <h3 className={`font-bold text-base leading-snug mb-1 ${
+                        <div className="flex-1 min-w-0 pr-2">
+                          <h3 className={`font-bold text-sm sm:text-base leading-snug mb-1 ${
                             isSelected ? 'text-indigo-950 font-extrabold' : 'text-slate-800'
                           }`}>
                             {opt.label}
@@ -1381,19 +1551,22 @@ Based on my domain stream, academic background, and answers, please provide:
                   })}
                 </div>
 
-                {/* Question Navigation Controls */}
-                <div className="flex items-center justify-between gap-4 pt-6 border-t border-slate-100">
+                {/* Question Navigation Controls (responsive mobile stack) */}
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-6 border-t border-slate-100">
                   <button
+                    type="button"
                     onClick={handlePrevStep}
                     disabled={currentStep === 1}
-                    className="px-6 py-3.5 rounded-2xl border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-200 font-bold text-sm transition-all flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-600 disabled:hover:border-slate-200"
+                    className="w-full sm:w-auto px-6 py-3.5 rounded-2xl border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-200 font-bold text-sm transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <ArrowLeft size={16} /> Previous
                   </button>
 
                   <button
+                    type="button"
                     onClick={handleNextStep}
-                    className="px-8 py-3.5 bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-black rounded-2xl shadow-lg shadow-indigo-600/15 transition-all flex items-center gap-2 text-sm uppercase tracking-wider"
+                    disabled={isAnalyzing}
+                    className="w-full sm:w-auto px-7 sm:px-8 py-3.5 bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-black rounded-2xl shadow-lg shadow-indigo-600/15 transition-all flex items-center justify-center gap-2 text-sm uppercase tracking-wider disabled:opacity-60"
                   >
                     {currentStep === 12 ? (
                       <>🎯 Complete My Assessment</>
@@ -1408,148 +1581,292 @@ Based on my domain stream, academic background, and answers, please provide:
         </AnimatePresence>
       )}
 
-      {/* STEP 13: Results Summary & Action Hub */}
-      {currentStep > 12 && (
+      {/* TRANSITION SCREEN: 6-Stage Analysis Progress */}
+      {isAnalyzing && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="space-y-8 pb-28"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-10 shadow-xl shadow-indigo-600/10 max-w-2xl mx-auto mb-24 relative overflow-hidden"
         >
-          {/* Main Title Badge */}
-          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-teal-950 text-white rounded-3xl p-8 md:p-12 shadow-2xl relative overflow-hidden border border-indigo-500/20 text-center">
-            <div className="absolute top-0 right-0 -mr-12 -mt-12 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 font-extrabold text-xs uppercase tracking-widest mb-6">
-              <Sparkles size={14} className="text-teal-400 animate-spin" /> Assessment Complete
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-500" />
+          <div className="text-center mb-8">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+              {analysisError ? <AlertTriangle size={28} className="text-rose-500" /> : <Loader2 size={28} className="animate-spin text-indigo-600" />}
             </div>
-
-            <h2 className="text-3xl md:text-5xl font-black font-display mb-3 tracking-tight">
-              🎉 Your Dreampath AI Profile Is Ready
+            <h2 className="text-2xl font-black text-slate-900 font-display mb-2">
+              {analysisError ? 'Analysis Interrupted' : 'Evaluating Your Career Profile'}
             </h2>
-            <p className="text-slate-300 text-base md:text-lg max-w-xl mx-auto font-medium leading-relaxed">
-              Your 12-question career self-assessment has been successfully evaluated by our transparent matching algorithm.
+            <p className="text-xs sm:text-sm text-slate-500 font-medium">
+              {analysisError
+                ? analysisError
+                : 'Our career matching system is scoring your 12 responses across eligibility, math readiness, and degree fit.'}
             </p>
           </div>
 
-          {/* Student Profile Overview Card */}
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
+          {/* Stage Progress Bar */}
+          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mb-6 border border-slate-200/60">
+            <motion.div
+              className="h-full bg-gradient-to-r from-indigo-600 via-blue-600 to-teal-500 rounded-full"
+              animate={{ width: `${Math.round(((analysisStage + 1) / ANALYSIS_STAGES.length) * 100)}%` }}
+              transition={{ duration: 0.35 }}
+            />
+          </div>
+
+          <div className="space-y-3">
+            {ANALYSIS_STAGES.map((label, idx) => {
+              const isDone = idx < analysisStage || (idx === ANALYSIS_STAGES.length - 1 && analysisStage === idx);
+              const isCurrent = idx === analysisStage && !analysisError;
+              return (
+                <div
+                  key={label}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border text-xs sm:text-sm font-bold transition-all ${
+                    isDone
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                      : isCurrent
+                      ? 'bg-indigo-50 border-indigo-300 text-indigo-950 shadow-2xs'
+                      : 'bg-slate-50/60 border-slate-200/60 text-slate-400'
+                  }`}
+                >
+                  <div className="shrink-0">
+                    {isDone ? (
+                      <CheckCircle2 size={18} className="text-emerald-600" />
+                    ) : isCurrent ? (
+                      <Loader2 size={18} className="animate-spin text-indigo-600" />
+                    ) : (
+                      <div className="w-4 h-4 rounded-full border-2 border-slate-300" />
+                    )}
+                  </div>
+                  <span>{label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          {analysisError && (
+            <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAnalyzing(false);
+                  startAnalysisSequence();
+                }}
+                className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-black text-xs uppercase tracking-wider"
+              >
+                Retry Analysis
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAnalyzing(false);
+                  setAnalysisError('');
+                  setCurrentStep(12);
+                }}
+                className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs"
+              >
+                Return to Question 12
+              </button>
+            </div>
+          )}
+        </motion.div>
+      )}
+
+      {/* STEP 13: Results Summary & Action Hub */}
+      {!isAnalyzing && currentStep > 12 && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="space-y-6 sm:space-y-8 pb-32 md:pb-28"
+        >
+          {/* 1. Profile Ready Banner */}
+          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-teal-950 text-white rounded-3xl p-6 sm:p-8 md:p-12 shadow-2xl relative overflow-hidden border border-indigo-500/20 text-center">
+            <div className="absolute top-0 right-0 -mr-12 -mt-12 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 font-extrabold text-xs uppercase tracking-widest mb-5">
+              <Sparkles size={14} className="text-teal-400" /> Assessment Complete • {evaluation.answeredCount}/12 Evaluated
+            </div>
+
+            <h2 className="text-2xl sm:text-3xl md:text-5xl font-black font-display mb-3 tracking-tight">
+              🎉 Your Dreampath AI Profile Is Ready
+            </h2>
+            <p className="text-slate-300 text-sm sm:text-base md:text-lg max-w-2xl mx-auto font-medium leading-relaxed">
+              {evaluation.alignmentSummary}
+            </p>
+          </div>
+
+          {/* 2. Student Information Summary */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 md:p-8 shadow-sm">
             <h3 className="text-xs font-black uppercase tracking-widest text-indigo-600 mb-4 flex items-center gap-2">
               <User size={16} /> Student Information Summary
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200/60 text-xs font-medium">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200/60 text-xs font-medium">
               <div>
                 <span className="text-slate-400 block uppercase font-bold text-[10px]">Name</span>
-                <span className="text-slate-800 font-extrabold text-sm">{studentInfo.fullName}</span>
+                <span className="text-slate-800 font-extrabold text-sm break-words">{studentInfo.fullName || 'Guest Student'}</span>
               </div>
               <div>
                 <span className="text-slate-400 block uppercase font-bold text-[10px]">Location</span>
-                <span className="text-slate-800 font-bold">{studentInfo.city}, {studentInfo.province}</span>
+                <span className="text-slate-800 font-bold break-words">{studentInfo.city}, {studentInfo.province}</span>
               </div>
               <div>
-                <span className="text-slate-400 block uppercase font-bold text-[10px]">Education</span>
-                <span className="text-slate-800 font-bold">{studentInfo.educationLevel}</span>
+                <span className="text-slate-400 block uppercase font-bold text-[10px]">Education Stream</span>
+                <span className="text-slate-800 font-bold break-words">{studentInfo.educationLevel}</span>
               </div>
               <div>
                 <span className="text-slate-400 block uppercase font-bold text-[10px]">Academic Marks</span>
                 <span className="text-indigo-600 font-extrabold">{studentInfo.academicPercentage}</span>
               </div>
             </div>
+
+            {evaluation.mismatchNotice && (
+              <div className="mt-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start gap-3">
+                <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                <p className="leading-relaxed font-medium">{evaluation.mismatchNotice}</p>
+              </div>
+            )}
           </div>
 
-          {/* Top Matches Recommendation Grid with Match Scores & Explanations */}
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
-            <div className="flex items-center justify-between mb-6">
+          {/* 3. Top Matched Career Pathways */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 md:p-8 shadow-sm">
+            <div className="flex items-center justify-between mb-6 gap-3">
               <div>
                 <span className="text-xs font-black uppercase tracking-widest text-teal-600 block">
-                  ALGORITHM MATCH RESULTS
+                  WEIGHTED 12-FACTOR MATCH RESULTS
                 </span>
                 <h3 className="text-xl md:text-2xl font-black text-slate-900 font-display">
                   Top Matched Career Pathways
                 </h3>
               </div>
-              <Compass size={24} className="text-indigo-600" />
+              <Compass size={24} className="text-indigo-600 shrink-0" />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {getTopMatches().map((deg, idx) => {
-                const score = getMatchScore(idx);
-                const explanation = getMatchExplanation(deg);
-                return (
-                  <div
-                    key={deg.id}
-                    className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between hover:border-indigo-300 transition-all hover:shadow-md group"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 font-black text-[10px] uppercase">
-                          #{idx + 1} Recommendation
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px]">
-                          {score}% Match
-                        </span>
-                      </div>
-
-                      <h4 className="font-extrabold text-slate-900 text-lg mb-2 group-hover:text-indigo-600 transition-colors">
-                        {deg.title}
-                      </h4>
-
-                      <p className="text-xs text-slate-600 font-medium mb-3 leading-relaxed">
-                        {explanation}
-                      </p>
-
-                      <div className="space-y-1.5 text-xs font-semibold text-slate-600 pt-3 border-t border-slate-200/60 mb-4">
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Duration:</span>
-                          <span>{deg.duration}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Category:</span>
-                          <span className="text-indigo-600 font-bold">{deg.category}</span>
-                        </div>
-                      </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              {evaluation.recommendations.map((rec, idx) => (
+                <div
+                  key={rec.degree.id}
+                  className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 flex flex-col justify-between hover:border-indigo-300 transition-all hover:shadow-md group"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <span className="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 font-black text-[10px] uppercase">
+                        #{idx + 1} Recommendation
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black text-[11px]">
+                        {rec.matchScore}% Match
+                      </span>
                     </div>
 
-                    {onSelectDegree && (
-                      <button
-                        onClick={() => onSelectDegree(deg)}
-                        className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 rounded-xl font-bold text-xs transition-all cursor-pointer shadow-2xs"
-                      >
-                        View Full Blueprint & Roadmap
-                      </button>
-                    )}
+                    <div className="mb-3">
+                      <span className={`inline-block px-2.5 py-0.5 rounded-lg border text-[10px] font-extrabold ${getEligibilityBadgeStyle(rec.eligibilityStatus)}`}>
+                        {rec.eligibilityStatus}
+                      </span>
+                    </div>
+
+                    <h4 className="font-extrabold text-slate-900 text-lg mb-1 group-hover:text-indigo-600 transition-colors leading-snug">
+                      {rec.degree.title}
+                    </h4>
+                    <p className="text-[11px] font-bold text-indigo-600 mb-3 flex items-center gap-1.5">
+                      <Clock size={12} /> {rec.verifiedDuration} • {rec.degree.domain}
+                    </p>
+
+                    {/* Why This Fits */}
+                    <div className="mb-3 bg-white p-3 rounded-xl border border-slate-200/70">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1.5">
+                        Why This Pathway Matches You
+                      </span>
+                      <ul className="space-y-1.5 text-xs text-slate-700 font-medium leading-relaxed">
+                        {rec.matchReasons.slice(0, 3).map((reason, rIdx) => (
+                          <li key={rIdx} className="flex items-start gap-1.5">
+                            <CheckCircle2 size={13} className="text-teal-600 shrink-0 mt-0.5" />
+                            <span>{reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Eligibility & Math Notes */}
+                    <div className="mb-3 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 text-[11px] text-slate-700 space-y-1.5 leading-relaxed">
+                      <p>
+                        <strong className="text-indigo-950">Eligibility:</strong> {rec.eligibilityNote}
+                      </p>
+                      <p>
+                        <strong className="text-indigo-950">Math Profile:</strong> {rec.mathRequirementNote}
+                      </p>
+                    </div>
+
+                    {/* Subjects, Skills, Careers */}
+                    <div className="space-y-2.5 text-[11px] pt-2 border-t border-slate-200/70 mb-4">
+                      <div>
+                        <span className="font-extrabold text-slate-700 flex items-center gap-1 mb-1">
+                          <BookOpen size={12} className="text-indigo-500" /> Important Subjects:
+                        </span>
+                        <p className="text-slate-600 leading-relaxed">{rec.importantSubjects.slice(0, 4).join(' • ')}</p>
+                      </div>
+                      <div>
+                        <span className="font-extrabold text-slate-700 flex items-center gap-1 mb-1">
+                          <Sparkles size={12} className="text-teal-500" /> Required Skills:
+                        </span>
+                        <p className="text-slate-600 leading-relaxed">{rec.requiredSkills.slice(0, 4).join(' • ')}</p>
+                      </div>
+                      <div>
+                        <span className="font-extrabold text-slate-700 flex items-center gap-1 mb-1">
+                          <Briefcase size={12} className="text-blue-500" /> Career Opportunities:
+                        </span>
+                        <p className="text-slate-600 leading-relaxed">{rec.careerOpportunities.slice(0, 4).join(' • ')}</p>
+                      </div>
+                      {rec.alternativeDegrees.length > 0 && (
+                        <div>
+                          <span className="font-extrabold text-slate-700 block mb-0.5">Alternative Degrees:</span>
+                          <p className="text-slate-500">{rec.alternativeDegrees.join(' • ')}</p>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                );
-              })}
+
+                  {onSelectDegree && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectDegree(rec.degree)}
+                      className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 rounded-xl font-bold text-xs transition-all cursor-pointer shadow-2xs"
+                    >
+                      View Full Blueprint & Roadmap
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Career Comparison Section */}
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
+          {/* 4. Side-by-Side Career Comparison */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 md:p-8 shadow-sm">
             <h3 className="text-xs font-black uppercase tracking-widest text-indigo-600 mb-2 flex items-center gap-2">
               <Building2 size={16} /> Side-by-Side Career Comparison
             </h3>
             <p className="text-xs text-slate-500 font-medium mb-4">
-              Compare your top 3 recommended pathways across duration, domain, category, and career focus.
+              Compare your top 3 recommended pathways across match score, eligibility status, study duration, and primary focus.
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto -mx-1 px-1">
+              <table className="w-full min-w-[600px] text-left text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-black uppercase tracking-wider">
                     <th className="p-3 rounded-l-xl">Degree / Career</th>
                     <th className="p-3">Match Score</th>
+                    <th className="p-3">Eligibility</th>
                     <th className="p-3">Duration</th>
-                    <th className="p-3">Category</th>
-                    <th className="p-3 rounded-r-xl">Domain</th>
+                    <th className="p-3 rounded-r-xl">Core Skill Focus</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {getTopMatches().map((deg, i) => (
-                    <tr key={deg.id} className="hover:bg-slate-50/80">
-                      <td className="p-3 font-extrabold text-slate-900">{deg.title}</td>
-                      <td className="p-3 text-indigo-600 font-black">{getMatchScore(i)}%</td>
-                      <td className="p-3">{deg.duration}</td>
-                      <td className="p-3">{deg.category}</td>
-                      <td className="p-3 uppercase text-[10px] font-bold text-slate-500">{deg.domain}</td>
+                  {evaluation.recommendations.map((rec) => (
+                    <tr key={rec.degree.id} className="hover:bg-slate-50/80">
+                      <td className="p-3 font-extrabold text-slate-900">{rec.degree.title}</td>
+                      <td className="p-3 text-indigo-600 font-black">{rec.matchScore}%</td>
+                      <td className="p-3">
+                        <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${getEligibilityBadgeStyle(rec.eligibilityStatus)}`}>
+                          {rec.eligibilityStatus}
+                        </span>
+                      </td>
+                      <td className="p-3">{rec.verifiedDuration}</td>
+                      <td className="p-3 text-slate-600">{rec.requiredSkills.slice(0, 2).join(', ')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1557,95 +1874,171 @@ Based on my domain stream, academic background, and answers, please provide:
             </div>
           </div>
 
-          {/* Personalized Career Roadmap Section */}
-          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 md:p-8 shadow-xl border border-indigo-500/20">
-            <div className="flex items-center justify-between mb-4">
+          {/* 5. Recommended Pakistani Universities */}
+          <div className="bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 md:p-8 shadow-sm">
+            <h3 className="text-xs font-black uppercase tracking-widest text-teal-600 mb-2 flex items-center gap-2">
+              <GraduationCap size={16} /> Recommended Universities & Institutions
+            </h3>
+            <p className="text-xs text-slate-500 font-medium mb-4">
+              Matched to your primary pathway ({evaluation.primaryDomain}), study location choice, and tuition preference:
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {evaluation.recommendedUniversities.map((uni) => (
+                <div
+                  key={uni}
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs font-bold text-slate-800"
+                >
+                  <CheckCircle2 size={15} className="text-indigo-600 shrink-0" />
+                  <span>{uni}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 6. Personalized 6-Month Career Roadmap */}
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white rounded-3xl p-5 sm:p-6 md:p-8 shadow-xl border border-indigo-500/20">
+            <div className="flex items-center justify-between mb-4 gap-3">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-widest text-teal-400 block">
-                  ACTIONABLE GUIDANCE
+                  ACTIONABLE 6-MONTH GUIDANCE
                 </span>
                 <h3 className="text-xl md:text-2xl font-black font-display text-white">
                   Personalized 6-Month Career Roadmap
                 </h3>
               </div>
-              <Lightbulb className="text-amber-400 animate-pulse" size={24} />
+              <Lightbulb className="text-amber-400 shrink-0" size={24} />
             </div>
-            <p className="text-xs text-slate-300 mb-6 leading-relaxed">
-              Based on your top match (<strong className="text-white">{getTopMatches()[0]?.title}</strong>), here is your structured preparation plan covering foundation subjects, technical skills, projects, and university admission preparation.
+            <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+              Tailored specifically for <strong className="text-white">{evaluation.roadmap.targetDegreeTitle}</strong> ({evaluation.roadmap.targetDomain}), reflecting your academic background and math readiness.
             </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs font-medium">
-              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
-                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 1 (Months 1–2)</span>
-                <p className="font-bold text-white text-sm mb-1">Foundation & Core Subjects</p>
-                <p className="text-slate-300 text-[11px]">Master prerequisite concepts in mathematics, logic, or basic sciences relevant to {getTopMatches()[0]?.title}.</p>
+
+            {/* Target Entry Tests */}
+            <div className="mb-5 p-3.5 rounded-2xl bg-slate-800/70 border border-slate-700/80 text-xs">
+              <span className="text-[10px] font-black uppercase tracking-wider text-teal-400 block mb-1.5">
+                Target Entry Tests & Screening
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {evaluation.roadmap.entryTests.map((t) => (
+                  <span key={t} className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-600 text-slate-200 font-semibold text-[11px]">
+                    {t}
+                  </span>
+                ))}
               </div>
-              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
-                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 2 (Months 3–4)</span>
-                <p className="font-bold text-white text-sm mb-1">Practical Skill & Projects</p>
-                <p className="text-slate-300 text-[11px]">Build 2–3 beginner portfolio projects, coding assignments, or practical laboratory/design samples.</p>
-              </div>
-              <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700">
-                <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">Phase 3 (Months 5–6)</span>
-                <p className="font-bold text-white text-sm mb-1">University & Entry Tests</p>
-                <p className="text-slate-300 text-[11px]">Prepare for relevant entry tests (NUST NET, FAST, MDCAT, ECAT, LAT) and compile university applications.</p>
-              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-medium">
+              {evaluation.roadmap.phases.map((phase) => (
+                <div key={phase.phaseLabel} className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700 flex flex-col justify-between">
+                  <div>
+                    <span className="text-teal-400 font-black uppercase text-[10px] block mb-1">{phase.phaseLabel}</span>
+                    <p className="font-bold text-white text-sm mb-1.5">{phase.title}</p>
+                    <p className="text-slate-300 text-[11px] mb-3 leading-relaxed">{phase.focusSummary}</p>
+                    <ul className="space-y-1.5 text-[11px] text-slate-200 mb-3">
+                      {phase.actionItems.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <span className="text-teal-400 font-bold">•</span>
+                          <span className="leading-relaxed">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="pt-2.5 border-t border-slate-700/80 text-[10px] text-indigo-300 font-semibold">
+                    Resources: {phase.recommendedResources.join(' • ')}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Privacy & Data Security Notice */}
+          {/* 7. Privacy & Data Security Notice */}
           <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 text-xs text-emerald-900 flex items-start gap-3">
             <ShieldCheck size={18} className="text-emerald-600 shrink-0 mt-0.5" />
             <div>
-              <span className="font-extrabold block text-emerald-950">Privacy & Data Security Notice</span>
+              <span className="font-extrabold block text-emerald-950">Privacy, Data Protection & Guidance Notice</span>
               <p className="text-emerald-800 text-[11px] mt-0.5 leading-relaxed">
-                Your assessment answers and profile results are kept strictly private and secure in your account session. You can request to clear or delete your assessment records anytime by starting a new test.
+                Your 12 responses are stored privately for your active browser session (and signed-in account metadata only when logged in). Recommendations serve as educational guidance—always confirm official HEC/PEC/PMDC/PBC eligibility criteria and university admission dates directly.
               </p>
             </div>
           </div>
 
-          {/* Main Action Buttons Grid */}
+          {/* PDF Status / Error Banner */}
+          {pdfError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle size={18} className="text-rose-600 shrink-0" />
+                <span>{pdfError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadPDF}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold text-xs shrink-0"
+              >
+                Retry PDF Download
+              </button>
+            </div>
+          )}
+
+          {/* 8. Main Action Buttons Grid (Download Report, Copy AI Prompt, New Test) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <button
+              type="button"
               onClick={handleDownloadPDF}
               disabled={isGeneratingPDF}
-              className="p-5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-2xl shadow-lg shadow-indigo-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-indigo-400/20 disabled:opacity-50 cursor-pointer"
+              className="p-4 sm:p-5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-2xl shadow-lg shadow-indigo-600/15 font-black text-sm flex items-center justify-center gap-2.5 transition-all border border-indigo-400/20 disabled:opacity-60 cursor-pointer"
             >
-              <Download size={18} />
-              <span>{isGeneratingPDF ? 'Generating PDF...' : '1. Download Report'}</span>
+              {isGeneratingPDF ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  <span>Preparing Your Report...</span>
+                </>
+              ) : pdfSuccess ? (
+                <>
+                  <Check size={18} className="text-emerald-300" />
+                  <span>Downloaded! Download Again</span>
+                </>
+              ) : (
+                <>
+                  <Download size={18} />
+                  <span>1. Download Report (PDF)</span>
+                </>
+              )}
             </button>
 
             <button
+              type="button"
               onClick={handleCopyPrompt}
-              className="p-5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl shadow-lg font-black text-sm flex items-center justify-center gap-3 transition-all border border-slate-700 cursor-pointer"
+              className="p-4 sm:p-5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl shadow-lg font-black text-sm flex items-center justify-center gap-2.5 transition-all border border-slate-700 cursor-pointer"
             >
               {copiedPrompt ? <Check size={18} className="text-emerald-400" /> : <Copy size={18} />}
-              <span>{copiedPrompt ? 'Copied Prompt!' : '2. Copy AI Prompt'}</span>
+              <span>{copiedPrompt ? 'Copied AI Prompt!' : '2. Copy AI Prompt'}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => setShowRestartModal(true)}
-              className="p-5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-2xl shadow-lg shadow-teal-600/15 font-black text-sm flex items-center justify-center gap-3 transition-all border border-teal-400/20 cursor-pointer"
+              className="p-4 sm:p-5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white rounded-2xl shadow-lg shadow-teal-600/15 font-black text-sm flex items-center justify-center gap-2.5 transition-all border border-teal-400/20 cursor-pointer"
             >
               <RotateCcw size={18} />
               <span>3. New Test</span>
             </button>
           </div>
 
-          {/* Continue with AI Integration Option */}
+          {/* 9. Continue with AI Career Assistant */}
           {onOpenChatWithPrompt && (
-            <div className="bg-gradient-to-r from-teal-500/10 via-indigo-500/10 to-purple-500/10 border border-teal-200 rounded-3xl p-6 text-center flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="bg-gradient-to-r from-teal-500/10 via-indigo-500/10 to-purple-500/10 border border-teal-200 rounded-3xl p-5 sm:p-6 text-center flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="text-left">
                 <h4 className="font-black text-slate-900 text-lg flex items-center gap-2">
-                  <Brain className="text-teal-600" size={20} /> Continue with AI Career Assistant
+                  <Brain className="text-teal-600 shrink-0" size={20} /> Continue with AI Career Assistant
                 </h4>
                 <p className="text-xs text-slate-600 font-medium mt-1">
-                  Ask follow-up questions about admissions, MDCAT/NET test dates, fee structures, and scholarship options.
+                  Ask follow-up questions about admissions, {evaluation.roadmap.entryTests[0] || 'entrance tests'}, fee structures, and scholarship options.
                 </p>
               </div>
 
               <button
+                type="button"
                 onClick={() => onOpenChatWithPrompt(generateAIPrompt())}
-                className="shrink-0 px-6 py-3.5 bg-teal-600 hover:bg-teal-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                className="w-full md:w-auto shrink-0 px-6 py-3.5 bg-teal-600 hover:bg-teal-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <MessageSquare size={16} /> Continue with AI
               </button>

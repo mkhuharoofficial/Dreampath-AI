@@ -1,6 +1,8 @@
+import type { ChatResourceCard } from '../data/chatbotKnowledgeBase';
+
 /**
- * Dreampath AI - Client Service for Gemini AI Endpoints
- * Communicates strictly with server-side /api/gemini/* routes.
+ * Dreampath AI - Client Service for Career Guidance AI Endpoints
+ * Communicates strictly with server-side AI routes and never exposes technical errors or secrets.
  */
 
 export type ChatMode = 'balanced' | 'fast';
@@ -42,9 +44,15 @@ export interface StudentCareerContext {
 }
 
 export interface ChatMessage {
+  id?: string;
   role: 'user' | 'model';
   content: string;
   isError?: boolean;
+  source?: 'online' | 'prepared';
+  resources?: ChatResourceCard[];
+  notice?: string;
+  errorCode?: 'HIGH_DEMAND' | 'CONNECTION';
+  retryPrompt?: string;
 }
 
 export interface ChatResponseResult {
@@ -58,63 +66,93 @@ export interface ChatOptions {
   mode?: ChatMode;
 }
 
-class ApiHttpError extends Error {
+export const SAFE_CHAT_MESSAGES = {
+  HIGH_DEMAND:
+    'Our AI Career Assistant is temporarily experiencing high demand. You can try again shortly or continue exploring our career guidance resources.',
+  CONNECTION:
+    "I'm having trouble connecting to the online assistant. You can still explore our career guidance resources below.",
+  PREPARED_MODE:
+    "You're using Dreampath AI Career Help. Explore the categories and resources below.",
+} as const;
+
+export class ChatServiceError extends Error {
   status: number;
-  constructor(message: string, status: number) {
-    super(message);
+  errorCode: 'HIGH_DEMAND' | 'CONNECTION';
+
+  constructor(errorCode: 'HIGH_DEMAND' | 'CONNECTION', status = 503, customMessage?: string) {
+    super(
+      customMessage ||
+        (errorCode === 'HIGH_DEMAND'
+          ? SAFE_CHAT_MESSAGES.HIGH_DEMAND
+          : SAFE_CHAT_MESSAGES.CONNECTION)
+    );
+    this.errorCode = errorCode;
     this.status = status;
   }
 }
 
-async function extractApiError(res: Response, fallbackMessage: string): Promise<ApiHttpError> {
+const REQUEST_TIMEOUT_MS = 18000;
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch {
+    throw new ChatServiceError('CONNECTION', 0);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function parseSafeApiError(res: Response): Promise<ChatServiceError> {
   const raw = await res.text().catch(() => '');
+  let parsed: any = null;
   if (raw) {
     try {
-      const parsed = JSON.parse(raw);
-      if (parsed?.error && typeof parsed.error === 'string') {
-        return new ApiHttpError(parsed.error, res.status);
-      }
+      parsed = JSON.parse(raw);
     } catch {
-      // Non-JSON response (e.g., 404 HTML or Vercel proxy timeout)
+      parsed = null;
     }
   }
 
-  if (res.status === 404) {
-    return new ApiHttpError(
-      'AI backend endpoint (/api/gemini) was not found. Ensure the /api serverless functions are deployed and GEMINI_API_KEY is configured.',
-      404
-    );
-  }
-  if (res.status === 504) {
-    return new ApiHttpError(
-      'Dreampath AI took too long to respond. Please switch to Fast mode or retry.',
-      504
+  if (parsed?.errorCode === 'HIGH_DEMAND' || res.status === 429 || res.status === 503) {
+    const safeMsg =
+      parsed?.errorCode === 'CONNECTION'
+        ? SAFE_CHAT_MESSAGES.CONNECTION
+        : SAFE_CHAT_MESSAGES.HIGH_DEMAND;
+    return new ChatServiceError(
+      parsed?.errorCode === 'CONNECTION' ? 'CONNECTION' : 'HIGH_DEMAND',
+      res.status,
+      typeof parsed?.error === 'string' && !/api|key|fetch|http|404|vercel|serverless/i.test(parsed.error)
+        ? parsed.error
+        : safeMsg
     );
   }
 
-  return new ApiHttpError(`${fallbackMessage} (HTTP ${res.status})`, res.status);
+  return new ChatServiceError('CONNECTION', res.status);
 }
 
 /**
- * Generates a fast contextual career insight tip via the server-side Gemini endpoint.
+ * Generates a fast contextual career insight tip via the server-side endpoint.
  */
 export const getAISuggestion = async (
   context: string,
   userContext?: StudentCareerContext
 ): Promise<string> => {
-  const res = await fetch('/api/gemini/suggest', {
+  const res = await fetchWithTimeout('/api/gemini/suggest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ context, userContext }),
   });
 
   if (!res.ok) {
-    throw await extractApiError(res, 'Unable to load AI insight right now. Please try again.');
+    throw await parseSafeApiError(res);
   }
 
   const data = await res.json().catch(() => ({}));
   if (!data?.text || typeof data.text !== 'string') {
-    throw new Error('Empty response received from AI service.');
+    throw new ChatServiceError('CONNECTION', 503);
   }
 
   return data.text;
@@ -128,25 +166,25 @@ export const chatWithMentor = async (
   currentMessage: string,
   options?: ChatOptions
 ): Promise<ChatResponseResult> => {
-  const res = await fetch('/api/gemini/chat', {
+  const res = await fetchWithTimeout('/api/gemini/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      history,
+      history: history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
       message: currentMessage,
       context: options?.context,
       userContext: options?.userContext,
-      mode: options?.mode || 'balanced',
+      mode: options?.mode || 'fast',
     }),
   });
 
   if (!res.ok) {
-    throw await extractApiError(res, 'Unable to connect to Dreampath AI. Please try again.');
+    throw await parseSafeApiError(res);
   }
 
   const data = await res.json().catch(() => ({}));
   if (!data?.text || typeof data.text !== 'string') {
-    throw new Error('Empty response received from AI service.');
+    throw new ChatServiceError('CONNECTION', 503);
   }
 
   return {
@@ -174,7 +212,10 @@ function processSseEventBlock(
     }
 
     if (parsed.error) {
-      throw new Error(parsed.error);
+      throw new ChatServiceError(
+        parsed.errorCode === 'HIGH_DEMAND' ? 'HIGH_DEMAND' : 'CONNECTION',
+        503
+      );
     }
     if (typeof parsed.chunk === 'string' && parsed.chunk.length > 0) {
       onDelta(parsed.chunk);
@@ -187,7 +228,7 @@ function processSseEventBlock(
 
 /**
  * Multi-turn streaming chat handler via Server-Sent Events (SSE).
- * Falls back cleanly to standard /api/gemini/chat if streaming is buffered/unavailable on a hosting edge.
+ * Falls back cleanly to standard non-streaming JSON chat if streaming is unavailable.
  */
 export const streamChatWithMentor = async (
   history: ChatMessage[],
@@ -198,6 +239,10 @@ export const streamChatWithMentor = async (
   let fullText = '';
   let usedModel: string | undefined;
 
+  const trimmedHistory = history
+    .slice(-6)
+    .map((m) => ({ role: m.role, content: m.content }));
+
   const fallbackToNonStreaming = async (): Promise<ChatResponseResult> => {
     const result = await chatWithMentor(history, currentMessage, options);
     onChunk(result.text);
@@ -206,15 +251,15 @@ export const streamChatWithMentor = async (
 
   let res: Response;
   try {
-    res = await fetch('/api/gemini/chat/stream', {
+    res = await fetchWithTimeout('/api/gemini/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        history,
+        history: trimmedHistory,
         message: currentMessage,
         context: options?.context,
         userContext: options?.userContext,
-        mode: options?.mode || 'balanced',
+        mode: options?.mode || 'fast',
       }),
     });
   } catch {
@@ -222,16 +267,11 @@ export const streamChatWithMentor = async (
   }
 
   if (!res.ok) {
-    const apiErr = await extractApiError(res, 'Unable to connect to Dreampath AI. Please try again.');
-    // For client/key/quota errors, throw immediately; for transient proxy/stream route issues, try non-streaming endpoint
-    if ([400, 401, 403, 429].includes(apiErr.status)) {
+    const apiErr = await parseSafeApiError(res);
+    if (apiErr.errorCode === 'HIGH_DEMAND') {
       throw apiErr;
     }
-    try {
-      return await fallbackToNonStreaming();
-    } catch (fallbackErr: any) {
-      throw fallbackErr instanceof Error ? fallbackErr : apiErr;
-    }
+    return fallbackToNonStreaming();
   }
 
   const contentType = res.headers.get('content-type') || '';
@@ -241,9 +281,7 @@ export const streamChatWithMentor = async (
       onChunk(data.text);
       return { text: data.text, model: data.model };
     }
-    if (data?.error) {
-      throw new Error(data.error);
-    }
+    throw new ChatServiceError('CONNECTION', 503);
   }
 
   if (!res.body) {
@@ -292,11 +330,12 @@ export const streamChatWithMentor = async (
         }
       );
     }
-  } catch (streamErr) {
+  } catch (err) {
     if (!fullText.trim()) {
       return fallbackToNonStreaming();
     }
-    throw streamErr;
+    if (err instanceof ChatServiceError) throw err;
+    throw new ChatServiceError('CONNECTION', 503);
   }
 
   if (!fullText.trim()) {
